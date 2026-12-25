@@ -54,10 +54,15 @@ button.danger { color: var(--bad); }
 .big { min-height: 54px; font-size: 1.1rem; flex: 1 1 160px; }
 .btn input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .btn { position: relative; }
-.keygrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 6px 14px; direction: ltr; }
+/* same arrangement as the printed sheet: three columns, numbered downwards. On phones the columns come one under the other. */
+.keygrid { display: grid; grid-auto-flow: column; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(var(--rows, 15), auto); gap: 6px 0; direction: ltr; }
+.keygrid .krow { flex-wrap: wrap; align-content: center; } .keygrid .krow.c2 { border-left: 1px solid var(--line); padding-left: 6px; }
 .krow { display: flex; align-items: center; gap: 4px; }
 .qn { width: 26px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: .9rem; }
 .opt { width: 38px; min-height: 38px; padding: 0; border-radius: 50%; font-weight: 600; font-size: .9rem; color: var(--muted); background: var(--bg); }
+@media (max-width: 899px) { .keygrid .opt { width: 34px; min-height: 34px; } }
+@media (max-width: 639px) { .keygrid { grid-auto-flow: row; grid-template-columns: 1fr; grid-template-rows: none; } .keygrid .krow.c2 { border-left: 0; padding-left: 0; }
+  .keygrid .krow.c1 { border-top: 2px solid var(--line); margin-top: 8px; padding-top: 12px; } .keygrid .opt { width: 42px; min-height: 42px; margin-right: 6px; } }
 .opt.sel { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .rlist .opt.sel.ok { background: var(--good); border-color: var(--good); color: #fff; }
 .rlist .opt.sel.no { background: var(--bad); border-color: var(--bad); color: #fff; }
@@ -74,6 +79,21 @@ button.danger { color: var(--bad); }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); margin-top: 8px; }
 .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-inline-end: 4px; vertical-align: -1px; }
 canvas { width: 100%; height: auto; border-radius: 8px; display: block; background: var(--bg); }
+/* Review: details and answers beside the photo on a computer. On a phone the photo stays on top while the answers scroll under it. */
+#rphoto { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; background: var(--surface); padding: 8px 0; margin-top: 8px; }
+#pbox { direction: ltr; overflow: auto; max-height: 40vh; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+#pin { position: relative; margin-inline: auto; direction: ltr; } #cv { cursor: pointer; border-radius: 0; }
+#pmark { position: absolute; border: 2px solid var(--accent); border-radius: 8px; pointer-events: none; }
+.ptools { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; } .ptools button { padding: 4px 12px; min-height: 36px; font-size: .9rem; }
+.rlist .krow.hl { background: var(--accent-soft); } .rlist .qn { cursor: pointer; }
+@media (min-width: 1100px) {
+  #res { width: min(1500px, calc(100vw - 50px)); align-self: center; display: grid; grid-template: "top photo" auto "ans photo" 1fr / minmax(560px, 1fr) minmax(0, 1fr); column-gap: 18px; }
+  #resTop { grid-area: top; display: grid; grid-template-columns: 1fr auto; column-gap: 18px; align-content: start; } #resTop > * { grid-column: 1 / -1; }
+  #resTop > #h-res { display: none; } #resTop > #idBox { grid-column: 1; } #resTop > #vBox { grid-column: 2; max-width: 210px; } #idNote, #vNote { margin-top: 4px; font-size: .8rem; }
+  #rans { grid-area: ans; } #rphoto { grid-area: photo; align-self: start; top: 8px; padding: 0; margin: 0; }
+  #pbox { max-height: none; scrollbar-gutter: auto; }
+  .rlist .opt { width: 32px !important; min-height: 32px !important; }
+}
 .hint { color: var(--muted); font-size: .85rem; margin: 8px 0 0; }
 /* keep scrolled content from showing behind the phone's status and navigation bars */
 body::before, body::after { content: ""; position: fixed; left: 0; right: 0; z-index: 5; background: var(--bg); }
@@ -90,31 +110,59 @@ body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
 .idrow input.need { border: 2px solid var(--warn); background: var(--warn-soft); }
 .hint.mono { direction: ltr; text-align: right; font-family: ui-monospace, Menlo, monospace; word-break: break-all; }
 
-.bfilter { display: flex; gap: 8px; align-items: center; font-size: .92rem; }
-.btable { overflow-x: auto; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; }
-.btable table { border-collapse: collapse; width: 100%; font-size: .9rem; }
-.btable th, .btable td { padding: 7px 9px; text-align: start; border-bottom: 1px solid var(--line); vertical-align: middle; }
-.btable th { color: var(--muted); font-weight: 600; white-space: nowrap; }
-.btable tr:last-child td { border-bottom: 0; }
-.btable tr.cur td { background: var(--accent-soft); }
-.btable .num { font-variant-numeric: tabular-nums; white-space: nowrap; direction: ltr; text-align: right; }
-.btable .fn { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.btable .act { white-space: nowrap; } .btable .act button { padding: 5px 10px; min-height: 34px; margin-inline-start: 4px; }
-.chip { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: .8rem; }
-.chip.good { background: var(--good-soft); color: var(--good); } .chip.warn { background: var(--warn-soft); color: var(--warn); } .chip.bad { background: var(--bad-soft); color: var(--bad); }
-.bnav { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.bnav[hidden] { display: none; }
+.bfilter { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
 button:disabled { opacity: .5; cursor: default; }
+.fold > summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; padding: 2px 0; } .fold[open] > summary { margin-bottom: 10px; } #keygrid { margin-bottom: 6px; } .card > .fold:not(:first-child) { margin-top: 12px; }
+@media (pointer: fine) { .bcam { display: none; } }
+#work { display: flex; flex-direction: column; gap: 14px; } #work:not(.has):has(#res[hidden]) { display: none; }
+/* the list of students, like a spreadsheet */
+#bOut { display: flex; flex-direction: column; gap: 8px; padding: 10px; scroll-margin-top: 8px; } #bSum { margin: 0; font-size: .9rem; } #bFind { padding: 6px 10px; }
+.btable { overflow: auto; max-height: 45vh; border: 1px solid var(--line); border-radius: 6px; }
+.btable table { direction: ltr; border-collapse: separate; border-spacing: 0; width: 100%; font-size: .9rem; }
+.btable th, .btable td { padding: 5px 6px; text-align: center; border-bottom: 1px solid var(--line); border-inline-start: 1px solid var(--line); white-space: nowrap; }
+.btable th:first-child, .btable td:first-child { border-inline-start: 0; } .btable .none { color: var(--muted); }
+.btable th { position: sticky; top: 0; z-index: 1; background: var(--bg); color: var(--muted); font-weight: 600; }
+.btable .num { font-variant-numeric: tabular-nums; direction: ltr; } .btable .n { color: var(--muted); font-size: .8rem; }
+.btable tbody tr { cursor: pointer; } .btable tbody tr:hover td { background: var(--bg); } .btable tbody tr.cur td { background: var(--accent-soft); } .btable tr.cur .id button { color: var(--accent); font-weight: 700; }
+.btable .id button { border: 0; background: none; padding: 0; min-height: 26px; font-weight: 600; }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: .78rem; }
+.chip.good { background: var(--good-soft); color: var(--good); } .chip.warn { background: var(--warn-soft); color: var(--warn); } .chip.bad { background: var(--bad-soft); color: var(--bad); }
+.bfoot button { flex: 1 1 0; min-height: 38px; padding: 6px 8px; } .bfoot .danger { flex: 0 1 auto; }
+/* the open paper */
+.bnav { display: flex; gap: 8px; align-items: center; background: var(--surface); } .bnav button { white-space: nowrap; flex: none; }
+.btitle { flex: 1 1 0; min-width: 0; line-height: 1.25; } .btitle b { font-size: 1.15rem; font-variant-numeric: tabular-nums; } .btitle small { display: block; color: var(--muted); }
+.bside .note { padding: 6px 10px; } .bside, .bflags { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .bflags button { background: var(--warn-soft); color: var(--warn); border-color: transparent; min-height: 34px; padding: 3px 10px; font-size: .85rem; }
+.btable .id input { width: 100%; min-width: 0; padding: 3px 1px; text-align: center; font-weight: 600; font-size: .9rem; direction: ltr; border-color: var(--accent); background: var(--surface); } .btable td.id:has(input) { width: 98px; min-width: 98px; padding: 3px 4px; } .btable .id input.bad { border-color: var(--warn); background: var(--warn-soft); }
+/* solo: the photo is the whole review */
+#work.has:not(.solo) .legend, #work.solo #rans, #work.solo #idBox, #work.solo #vBox, #work.solo #review, #work.solo #h-res { display: none; }
+#work.has #idrow:not(:has(.need)) + #idNote, #work.has #vrow:has(.sel) + #vNote { display: none; }
 @media (min-width: 900px) { main { max-width: 860px; } }
-@media (max-width: 640px) { /* phones: each paper is a small card, so its status and buttons are always visible */
-  .btable thead { display: none; } .btable table, .btable tbody { display: block; }
-  .btable tr { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; padding: 11px; border-bottom: 1px solid var(--line); }
-  .btable tr:last-child { border-bottom: 0; } .btable tr.cur { background: var(--accent-soft); }
-  .btable td { padding: 0; border: 0; } .btable .fn { max-width: none; }
-  .btable td:nth-child(4) { grid-area: 1 / 3; font-weight: 700; }
-  .btable td:nth-child(3) { grid-area: 2 / 1 / auto / span 3; font-weight: 600; font-size: 1.05rem; } .btable td:nth-child(3):empty { display: none; }
-  .btable td:nth-child(5) { grid-column: 1 / -1; }
-  .btable .act { grid-column: 1 / -1; display: flex; gap: 8px; } .btable .act button { flex: 1 1 0; min-height: 42px; margin: 0; }
+@media (min-width: 1100px) {
+  .bnav { grid-area: nav; position: sticky; top: 0; z-index: 3; padding: 8px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px; } .bnav .nw { display: none; }
+  #res { grid-template: "nav photo" auto "top photo" auto "ans photo" 1fr / minmax(560px, 1fr) minmax(0, 1fr); } #work { align-items: center; } #work > #bOut { align-self: stretch; }
+}
+@media (min-width: 1100px) and (max-width: 1279px) { .bnav .nw { display: inline-flex; } }
+@media (min-width: 1280px) { /* one screen: list on the left, then the photo, then the answers; each part scrolls by itself */
+  #work.has { align-self: center; width: min(1800px, calc(100vw - 34px)); height: calc(100vh - 12px); min-height: 520px; scroll-margin-top: 6px; display: grid; direction: ltr; grid-template-columns: 316px minmax(0, 1fr); gap: 10px; align-items: stretch; }
+  #work.has > * { direction: rtl; min-height: 0; } #work.has .btable { flex: 1 1 0; max-height: none; min-height: 120px; }
+  #work.has #res { width: auto; align-self: stretch; overflow-y: auto; padding: 0 14px 14px; grid-template-columns: minmax(540px, 1fr) minmax(0, 1.05fr); }
+  #work.has #rphoto { padding-top: 8px; top: 0; } #work.has .bnav { margin: 0; }
+  #work.has #resTop { grid-template-columns: auto 1fr auto; padding-top: 6px; align-items: center; } #work.has #resTop > .bside { grid-row: 1; }
+  #work.has .score { grid-column: 1; grid-row: 2; } #work.has .score b { font-size: 2rem; } #work.has #review { grid-column: 2 / -1; grid-row: 2; margin: 0 !important; } #work.has #review .note { margin: 0 0 4px !important; padding: 5px 10px; font-size: .85rem; }
+  #work.has #idBox { grid-column: 1 / 3; grid-row: 3; margin-top: 6px !important; } #work.has #vBox { grid-column: 3; grid-row: 3; margin-top: 6px !important; }
+  #work.has #resTop h2 { font-size: .9rem; margin-bottom: 2px !important; } #work.has .idrow input { padding: 4px 0; } #work.has #rans h2 { display: none; } #work.has .legend { margin: 6px 0 4px; }
+  #work.has .rlist { gap: 0; } #work.has .rlist .krow { padding-block: 1px; min-height: 30px; } #work.has .rlist .opt { width: 27px !important; min-height: 27px !important; font-size: .82rem; } #work.has .rlist .flag { padding: 1px 6px; font-size: .7rem; margin-inline-start: 2px; }
+}
+@media (min-width: 1100px) { #work.solo #res { display: block; } }
+@media (min-width: 1280px) {
+  #work.solo #resTop { display: none; } #work.solo #res { overflow: hidden auto; } #work.solo .bnav { flex-wrap: wrap; gap: 6px 10px; } #work.solo .btitle { flex: 0 1 auto; } #work.solo .bside { flex: 1 1 120px; } #work.solo .ptools { margin: 0; }
+  #work.solo #rphoto { position: static; } #work.solo .legend { margin-top: 6px; }
+}
+@media (max-width: 1279px) { #work.solo #pbox { max-height: 68vh !important; } #work.solo #rphoto { position: static; } #work.solo .bside { margin-bottom: 8px; } }
+@media (max-width: 1099px) { /* phone: bar within reach of the thumb */
+  .bnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); box-shadow: 0 -3px 12px rgba(0, 0, 0, .12); gap: 6px; } .bnav .wide { display: none; }
+  .bnav .btitle { order: -1; text-align: center; } .bnav button { padding-inline: 9px; font-size: .88rem; } .btitle b { font-size: .95rem; } .btitle small { font-size: .75rem; }
+  body:has(.bnav:not([hidden])) { padding-bottom: 90px; } .rlist .krow { scroll-margin-top: calc(40vh + 110px); }
 }
 </style>
 
@@ -185,35 +233,39 @@ button:disabled { opacity: .5; cursor: default; }
   </section>
 
   <section class="card" id="batch" aria-labelledby="h-batch">
-    <h2 id="h-batch">تصحيح مجموعة ورق وملف Excel</h2>
-    <p class="hint" style="margin-top:0">للورق اللي فيه رقم الطالب (15 سؤال، أو 45 سؤال صفحة كاملة). اختر صورًا كثيرة مرة واحدة، أو ملف PDF كل صفحة فيه ورقة طالب. راجع الحل، ثم نزّل ملف Excel.</p>
-    <div class="row" style="margin-top:10px">
+    <h2 id="h-batch">تصحيح الورق</h2>
+    <div class="row">
       <label class="btn primary big" for="bFiles">اختيار صور أو PDF<input id="bFiles" type="file" accept="image/*,application/pdf,.pdf" multiple></label>
+      <label class="btn big bcam" for="bCam">تصوير ورقة<input id="bCam" type="file" accept="image/*" capture="environment"></label>
     </div>
     <div id="bMsg" role="status" style="margin-top:10px"></div>
     <div id="bProg" hidden>
       <progress id="bBar" style="width:100%" max="1" value="0"></progress>
       <div class="row"><span id="bProgT" class="hint" style="margin:0;flex:1 1 auto"></span><button id="bStop" type="button">إيقاف</button></div>
     </div>
-    <div id="bOut" hidden>
-      <p id="bSum" style="margin:10px 0 6px"></p>
-      <label class="bfilter"><input id="bOnly" type="checkbox"> اعرض الورق المحتاج مراجعة فقط</label>
+  </section>
+  <div id="work">
+    <section class="card" id="bOut" aria-label="قائمة الطلاب" hidden>
+      <p id="bSum"></p>
+      <input id="bFind" type="text" inputmode="search" autocomplete="off" aria-label="بحث برقم الطالب" placeholder="بحث برقم الطالب">
+      <label class="bfilter"><input id="bOnly" type="checkbox"> المحتاج مراجعة فقط</label>
       <div class="btable"><table>
-        <thead><tr><th>#</th><th>الملف</th><th>رقم الطالب</th><th>الدرجة</th><th>الحالة</th><th></th></tr></thead>
+        <thead><tr><th>#</th><th>رقم الطالب</th><th>الدرجة</th><th>الحالة</th></tr></thead>
         <tbody id="bRows"></tbody>
       </table></div>
-      <div id="bAsk" class="note" style="margin-top:10px" hidden></div>
-      <div class="row" style="margin-top:10px">
-        <button id="bXlsx" type="button" class="primary big">تنزيل Excel</button>
-        <button id="bReview" type="button" class="big">مراجعة الورق</button>
-        <button id="bClear" type="button" class="danger">مسح القائمة</button>
+      <div id="bMsg2" role="status"></div>
+      <div id="bAsk" class="note" hidden></div>
+      <div class="row bfoot">
+        <button id="bXlsx" type="button" class="primary">تنزيل Excel</button>
+        <button id="bClear" type="button" class="danger">مسح الكل</button>
       </div>
-    </div>
-  </section>
+    </section>
+  </div>
 
   <div id="msg" role="status"></div>
 
   <section class="card" id="res" hidden aria-labelledby="h-res">
+    <div id="resTop">
     <h2 id="h-res">النتيجة</h2>
     <div class="score"><b id="scoreN">0</b><span id="scoreOf"></span><span id="scorePct"></span></div>
     <div id="idBox" style="margin-top:14px" hidden>
@@ -227,15 +279,35 @@ button:disabled { opacity: .5; cursor: default; }
       <p id="vNote" class="hint"></p>
     </div>
     <div id="review" style="margin-top:10px"></div>
-    <canvas id="cv" style="margin-top:12px" aria-label="الصورة مع علامات التصحيح"></canvas>
-    <div class="legend">
-      <span><i style="background:var(--good)"></i>صحيحة</span>
-      <span><i style="background:var(--bad)"></i>خطأ</span>
-      <span><i style="border:2px solid var(--accent)"></i>الإجابة الصحيحة</span>
-      <span><i style="border:2px solid var(--warn)"></i>تحتاج مراجعة</span>
     </div>
-    <h2 style="margin-top:16px">الإجابات (اضغط لتعديل أي إجابة)</h2>
+    <div id="rphoto">
+      <div class="ptools">
+        <button id="pIn" type="button" aria-label="تكبير الصورة">تكبير +</button><button id="pOut" type="button" aria-label="تصغير الصورة">تصغير −</button>
+        <button id="pPlain" type="button" aria-pressed="false">إخفاء العلامات</button>
+      </div>
+      <div id="pbox"><div id="pin"><canvas id="cv" aria-label="صورة الورقة مع علامات التصحيح"></canvas><div id="pmark" hidden></div></div></div>
+      <div class="legend">
+        <span>اضغط على أي دايرة في الصورة لتعديلها.</span>
+        <span><i style="background:var(--good)"></i>صحيحة</span>
+        <span><i style="background:var(--bad)"></i>خطأ</span>
+        <span><i style="border:2px solid var(--accent)"></i>الإجابة الصحيحة</span>
+        <span><i style="border:2px solid var(--warn)"></i>تحتاج مراجعة</span>
+      </div>
+    </div>
+    <div id="rans">
+    <h2 style="margin-top:12px">الإجابات (اضغط لتعديل أي إجابة)</h2>
     <div id="rlist" class="keygrid rlist"></div>
+    </div>
+  </section>
+
+  <section class="card" id="backup" aria-labelledby="h-backup">
+    <h2 id="h-backup">الحفظ والنسخة الاحتياطية</h2>
+    <p class="hint" style="margin-top:0">الامتحانات والورق والمراجعة بيتحفظوا لوحدهم على الجهاز والمتصفح ده بس، ومفيش حاجة بتترفع على النت. مسح بيانات المتصفح بيمسحهم، فاحتفظ بنسخة احتياطية في ملف.</p>
+    <div class="row" style="margin-top:10px">
+      <button id="bkSave" type="button" class="big">حفظ نسخة احتياطية</button>
+      <label class="btn big" for="bkFile">استرجاع نسخة<input id="bkFile" type="file"></label>
+    </div>
+    <div id="bkMsg" role="status" style="margin-top:10px"></div>
   </section>
 </main>
 
@@ -778,6 +850,10 @@ if (typeof module !== "undefined") module.exports = OMR;
   }
   function cur() { return store.exams.filter(function (e) { return e.id === store.cur; })[0]; }
 
+  // questions in one column of the printed sheet, and the class that places a question's row
+  function perCol(e) { var L = LAYOUTS[e.sheet], x0 = L.bubbles[0][2]; return L.bubbles.filter(function (b) { return b[0] < L.nq && b[1] === 0 && b[2] === x0; }).length; }
+  function rowCls(q, per) { return "krow" + (q >= per ? " c2" + (q % per ? "" : " c1") : ""); }
+
   function mk(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
 
   function renderExam() {
@@ -790,9 +866,9 @@ if (typeof module !== "undefined") module.exports = OMR;
     var nv = nVer(e), K; if (eVer >= nv) eVer = 0; K = keyOf(e, eVer);
     $("verBox").hidden = !LAYOUTS[e.sheet].nver; $("nVer").value = nv; $("eVerL").hidden = nv === 1;
     $("eVer").innerHTML = ""; for (var v = 0; v < nv; v++) { var vo = mk("option", "", "نموذج " + LET[v] + " (" + keyed(e, v) + " من " + e.n + ")"); vo.value = v; if (v === eVer) vo.selected = true; $("eVer").appendChild(vo); }
-    var g = $("keygrid"); g.innerHTML = "";
+    var g = $("keygrid"), per = perCol(e); g.innerHTML = ""; g.style.setProperty("--rows", per);
     for (var q = 0; q < e.n; q++) {
-      var r = mk("div", "krow"); r.appendChild(mk("span", "qn", String(q + 1)));
+      var r = mk("div", rowCls(q, per)); r.appendChild(mk("span", "qn", String(q + 1)));
       for (var j = 0; j < 4; j++) {
         var b = mk("button", "opt" + (K[q] === j ? " sel" : ""), LET[j]); b.type = "button"; b.dataset.q = q; b.dataset.j = j;
         b.setAttribute("aria-pressed", K[q] === j ? "true" : "false"); b.setAttribute("aria-label", "سؤال " + (q + 1) + " الإجابة " + LET[j]);
@@ -967,9 +1043,9 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (det.warn) { var wn = mk("div", "note", "جودة الصورة منخفضة. راجع الإجابات على الصورة بالأسفل قبل اعتماد الدرجة."); wn.style.marginBottom = "8px"; rv.appendChild(wn); }
     if (ver != null && graded < e.n) rv.appendChild(mk("div", "note", "الأسئلة التي ليس لها إجابة نموذجية لا تُحسب في الدرجة."));
     if (flagged) { var n = mk("div", "note", flagged + " سؤال يحتاج مراجعة (فارغ أو أكثر من إجابة أو غير واضح). صحّحه من القائمة بالأسفل."); n.style.marginTop = "8px"; rv.appendChild(n); }
-    var g = $("rlist"); g.innerHTML = "";
+    var g = $("rlist"), per = perCol(e); g.innerHTML = ""; g.style.setProperty("--rows", per);
     for (q = 0; q < e.n; q++) {
-      var r = mk("div", "krow"); r.appendChild(mk("span", "qn", String(q + 1)));
+      var r = mk("div", rowCls(q, per)); r.appendChild(mk("span", "qn", String(q + 1)));
       for (var j = 0; j < 4; j++) {
         var cls = "opt";
         if (K[q] === j) cls += " key";
@@ -978,13 +1054,86 @@ if (typeof module !== "undefined") module.exports = OMR;
         b.setAttribute("aria-label", "سؤال " + (q + 1) + " الإجابة " + LET[j]); r.appendChild(b);
       }
       if (pending(q)) r.appendChild(mk("span", "flag", STAT[det.answers[q].status])); else if (manual[q]) r.appendChild(mk("span", "flag done", "معدّل"));
-      g.appendChild(r);
+      r.dataset.q = q; g.appendChild(r);
     }
-    drawOverlay();
+    if (hlDet !== det) { // another paper: start at the first question that needs review
+      hlDet = det; hl = null; if (!ownPane()) zoom = 0; $("pbox").scrollTop = 0; // the review screen keeps the chosen zoom
+      for (q = 0; q < e.n && hl == null; q++) if (pending(q)) hl = q;
+    }
+    drawOverlay(); layPhoto(); markQ(hl);
   }
+
+  // --- the photo beside the answers ---
+  var hl = null, hlDet = null, zoom = 0, ZOOMS = [1, 1.6, 2.4, 3.4], plain = false;
+  function ownPane() { return getComputedStyle($("res")).overflowY === "auto"; } // the review screen, where the photo fills its own pane
+  function roi() { // the printed part of the sheet, so empty paper does not make it smaller
+    var W = $("cv").width, H = $("cv").height, bs = det.bubbles; if (!bs.length) return { x: 0, y: 0, w: W, h: H };
+    var mm = bs[0].rp / LAYOUTS[cur().sheet].r, xs = bs.map(function (b) { return b.x; }), ys = bs.map(function (b) { return b.y; });
+    var x = Math.max(0, Math.min.apply(0, xs) - 22 * mm), y = Math.max(0, Math.min.apply(0, ys) - 26 * mm);
+    return { x: x, y: y, w: Math.min(W, Math.max.apply(0, xs) + 14 * mm) - x, h: Math.min(H, Math.max.apply(0, ys) + 9 * mm) - y };
+  }
+  function layPhoto() {
+    if (!det || $("res").hidden) return;
+    var box = $("pbox"), wide = matchMedia("(min-width: 1100px)").matches, w = box.clientWidth, R = $("res"), cw = $("cv").width;
+    if (ownPane()) {
+      var top = box.getBoundingClientRect().top - R.getBoundingClientRect().top + R.scrollTop, h1 = Math.max(300, R.clientHeight - top - 58), a = roi();
+      box.style.maxHeight = h1 + "px"; w = cw * Math.min(($("rphoto").clientWidth - 20) / a.w, (h1 - 4) / a.h);
+    } else if (wide) { var h = Math.max(320, innerHeight - 110); box.style.maxHeight = h + "px"; w = Math.min($("rphoto").clientWidth - 2, h * cw / $("cv").height); } else box.style.maxHeight = "";
+    $("pin").style.width = Math.floor(w * ZOOMS[zoom]) + "px";
+  }
+  function homePhoto() { var a = roi(), k = $("pin").offsetWidth / $("cv").width; $("pbox").scrollTo({ left: a.x * k, top: a.y * k }); }
+  function tapZoom() { // the first zoom step at which a finger can hit a circle
+    var r = det.bubbles.length ? det.bubbles[0].rp * $("pin").offsetWidth / $("cv").width / ZOOMS[zoom] : 99, z = 0;
+    while (z < ZOOMS.length - 1 && r * ZOOMS[z] < 9) z++; return z;
+  }
+  function markQ(q) { // frames question q on the photo and in the list
+    hl = q; var m = $("pmark"), bs = q == null ? [] : det.bubbles.filter(function (b) { return b.q === q; });
+    Array.from($("rlist").children).forEach(function (r) { r.classList.toggle("hl", +r.dataset.q === q); });
+    m.hidden = !bs.length; if (!bs.length) return;
+    var pad = bs[0].rp * 1.25, xs = bs.map(function (b) { return b.x; }), ys = bs.map(function (b) { return b.y; }), W = $("cv").width / 100, H = $("cv").height / 100;
+    var x = Math.min.apply(0, xs) - pad, y = Math.min.apply(0, ys) - pad;
+    m.style.left = x / W + "%"; m.style.top = y / H + "%"; m.style.width = (Math.max.apply(0, xs) + pad - x) / W + "%"; m.style.height = (Math.max.apply(0, ys) + pad - y) / H + "%";
+  }
+  function showQ(q) { // also brings it into view inside the photo box
+    markQ(q); var m = $("pmark"), b = $("pbox"); if (m.hidden) return;
+    b.scrollTo({ left: m.offsetLeft + m.offsetWidth / 2 - b.clientWidth / 2, top: m.offsetTop + m.offsetHeight / 2 - b.clientHeight / 2 });
+  }
+  function setZoom(z, fx, fy) { // keeps the point (fx, fy as parts of the photo) in the middle
+    var b = $("pbox"), p = $("pin"); z = Math.max(0, Math.min(ZOOMS.length - 1, z));
+    if (fx == null) { fx = (b.scrollLeft + b.clientWidth / 2) / p.offsetWidth; fy = (b.scrollTop + b.clientHeight / 2) / p.offsetHeight; }
+    zoom = z; layPhoto(); if (!z && ownPane()) { homePhoto(); return; }
+    b.scrollTo({ left: fx * p.offsetWidth - b.clientWidth / 2, top: fy * p.offsetHeight - b.clientHeight / 2 });
+  }
+  $("pIn").addEventListener("click", function () { var m = $("pmark"), p = $("pin"); if (zoom === 0 && !m.hidden) setZoom(1, (m.offsetLeft + m.offsetWidth / 2) / p.offsetWidth, (m.offsetTop + m.offsetHeight / 2) / p.offsetHeight); else setZoom(zoom + 1); });
+  $("pOut").addEventListener("click", function () { setZoom(zoom - 1); });
+  $("pPlain").addEventListener("click", function () { plain = !plain; this.textContent = plain ? "إظهار العلامات" : "إخفاء العلامات"; this.setAttribute("aria-pressed", plain); if (det) drawOverlay(); });
+  window.addEventListener("resize", layPhoto);
+  function setAns(q, j) {
+    var was = pending(q), e = cur(); finalAns[q] = finalAns[q] === j ? null : j; manual[q] = true; hl = q; renderResult();
+    if (was) for (var n = 0; n < e.n; n++) if (pending(n)) { showQ(n); return; } // on to the next question that needs review
+  }
+  $("cv").addEventListener("click", function (ev) {
+    if (!det) return;
+    var r = this.getBoundingClientRect(), k = this.width / r.width, x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k, e = cur(), L = LAYOUTS[e.sheet], hit = null, hd = 1e9;
+    var touch = ev.pointerType ? ev.pointerType !== "mouse" : matchMedia("(pointer: coarse)").matches;
+    det.bubbles.forEach(function (b) { var d = Math.hypot(b.x - x, b.y - y); if (d < hd && d < b.rp * (touch ? 1.6 : 1.3)) { hd = d; hit = b; } });
+    // circles too small for a finger: come closer first, so no answer is changed by mistake
+    if (touch && zoom < ZOOMS.length - 1 && det.bubbles.length && det.bubbles[0].rp / k < 9) {
+      setZoom(Math.max(zoom + 1, tapZoom()), x / this.width, y / this.height); return;
+    }
+    if (!hit) return;
+    var c = hit.q - L.nq;
+    if (c < 0) { if (hit.q < e.n) setAns(hit.q, hit.j); }
+    else if (c < (L.nid || 0)) { idVal[c] = idVal[c] === hit.j ? null : hit.j; $("idrow").children[c].value = idVal[c] == null ? "" : idVal[c]; idState(); drawOverlay(); }
+    else if (hit.j < nVer(e) && nVer(e) > 1) { verVal[0] = hit.j; renderResult(); }
+  });
+  $("rlist").addEventListener("mouseover", function (ev) { var r = ev.target.closest(".krow"); if (r && det && +r.dataset.q !== hl) markQ(+r.dataset.q); });
+  $("rlist").addEventListener("focusin", function (ev) { var r = ev.target.closest(".krow"); if (r && det && ev.target.matches(":focus-visible")) showQ(+r.dataset.q); });
   $("rlist").addEventListener("click", function (ev) {
-    var b = ev.target.closest("button.opt"); if (!b || !det) return;
-    var q = +b.dataset.q, j = +b.dataset.j; finalAns[q] = finalAns[q] === j ? null : j; manual[q] = true; renderResult();
+    var row = ev.target.closest(".krow"), b = ev.target.closest("button.opt"); if (!row || !det) return;
+    var q = +row.dataset.q; if (!b) { showQ(q); return; } // the question number only shows its place in the photo
+    var j = +b.dataset.j; setAns(q, j); showQ(q);
+    $("rlist").querySelector('button[data-q="' + q + '"][data-j="' + j + '"]').focus({ preventScroll: true });
   });
 
   function ring(ctx, x, y, r, color, width, fill) {
@@ -997,6 +1146,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     var col = function (n) { return cs.getPropertyValue(n).trim() || "#888"; };
     cv.width = srcCanvas.width; cv.height = srcCanvas.height;
     var ctx = cv.getContext("2d"); ctx.drawImage(srcCanvas, 0, 0);
+    if (plain) return;
     var lw = Math.max(2, cv.width / 400);
     det.bubbles.forEach(function (b) {
       var c = b.q - LAYOUTS[e.sheet].nq;
@@ -1060,10 +1210,117 @@ if (typeof module !== "undefined") module.exports = OMR;
     $("sheets").appendChild(r);
   });
 
-  // ===== Batch grading (web build only). tools/make-web.js inserts this inside the page's main function, so it shares its state. =====
-  var B = { exam: null, items: [], open: null, busy: false, stop: false, saved: true }, BSHEET = "s15"; // BSHEET: sheet type of the papers in the list
+  // ===== Saving on this device. Exams are in localStorage (index.html); papers, their review and photos are in IndexedDB. Nothing is uploaded. =====
+  var dbP = null, FIELDS = ["id", "exam", "sheet", "at", "name", "approved", "err", "det", "finalAns", "manual", "verVal", "idVal"];
+  function dbOpen() {
+    if (!dbP) dbP = new Promise(function (res, rej) {
+      var r = indexedDB.open("bubble_grader", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("papers", { keyPath: "id" }).createIndex("exam", "exam"); r.result.createObjectStore("images"); };
+      r.onsuccess = function () { r.result.onversionchange = function () { r.result.close(); dbP = null; }; res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+    return dbP;
+  }
+  // runs fn(papers, images) in one transaction; resolves after it is safely written, with the result of the request fn returned
+  function dbDo(mode, fn) {
+    return dbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        var t = db.transaction(["papers", "images"], mode), r = fn(t.objectStore("papers"), t.objectStore("images"));
+        t.oncomplete = function () { res(r && r.result); }; t.onabort = t.onerror = function () { rej(t.error || new Error("db")); };
+      });
+    });
+  }
+  function dbFailed(err) { console.error(err); B.dbFail = true; bRender(); }
+  function bRec(it) { var o = {}; FIELDS.forEach(function (k) { o[k] = it[k]; }); return o; }
+  function bSave(it) {
+    var img = it.img;
+    return dbDo("readwrite", function (P, I) { P.put(bRec(it)); if (img) I.put(img, it.id); }).then(function () { if (img && it.img === img) it.img = null; }, dbFailed); // the photo is read back when the paper is opened
+  }
+  function bForget(ids) { return dbDo("readwrite", function (P, I) { ids.forEach(function (id) { P.delete(id); I.delete(id); }); }).catch(dbFailed); }
+  function dbPapers(exam) { return dbDo("readonly", function (P) { return P.index("exam").getAll(exam); }).then(function (a) { return a.sort(function (x, y) { return x.at - y.at; }); }); }
+  function dbImage(id) { return dbDo("readonly", function (P, I) { return I.get(id); }); }
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  var lastAt = 0;
+  function bNew(it, name, img) { it.id = "p" + uid(); it.exam = B.exam.id; it.sheet = BSHEET; it.at = lastAt = Math.max(Date.now(), lastAt + 1); it.name = name; it.approved = false; it.img = img; return it; }
+  // shows the saved papers of the chosen exam
+  function bLoad(force) {
+    var e = cur(); if (B.busy || (!force && B.exam === e)) return B.loading;
+    if (B.open || B.want) clearResult();
+    var turn = B.turn = (B.turn || 0) + 1; bKeyFold();
+    zoom = 0; B.exam = e; B.items = []; B.last = null; $("bFind").value = ""; $("bOnly").checked = false; BSHEET = e.sheet;
+    B.loading = dbPapers(e.id).then(function (a) { if (B.turn !== turn || B.busy) return; B.items = a; BSHEET = a.length ? a[0].sheet : e.sheet; bRender(); bAuto(); B.shown = true; }, dbFailed);
+    return B.loading;
+  }
 
-  function bMsg(t, cls) { var m = $("bMsg"); m.innerHTML = ""; if (t) m.appendChild(mk("div", "note " + (cls || ""), t)); }
+  // --- backup file: "BUBBLE1\n", length of the JSON (10 digits), JSON, then all photos one after the other ---
+  var MAGIC = "BUBBLE1\n";
+  function bkMsg(t, cls) { var m = $("bkMsg"); m.innerHTML = ""; if (t) m.appendChild(mk("div", "note " + (cls || ""), t)); }
+  async function bkSave() {
+    var all = await dbDo("readonly", function (P) { return P.getAll(); }), known = {}, parts = [], sizes = [];
+    store.exams.forEach(function (e) { known[e.id] = 1; });
+    all = all.filter(function (p) { return known[p.exam]; });
+    for (var i = 0; i < all.length; i++) { var g = await dbImage(all[i].id); sizes.push(g ? g.size : 0); if (g) parts.push(g); }
+    var js = new TextEncoder().encode(JSON.stringify({ exams: store.exams, papers: all, sizes: sizes })), d = new Date(), z = function (n) { return ("0" + n).slice(-2); };
+    saveBlob(new Blob([MAGIC, ("000000000" + js.length).slice(-10), js].concat(parts), { type: "application/octet-stream" }), "Bubble_Backup_" + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "_" + z(d.getHours()) + z(d.getMinutes()) + ".bubble");
+    bkMsg("تم تنزيل النسخة. عدد الامتحانات: " + store.exams.length + "، وعدد الورق: " + all.length + ". احتفظ بالملف في مكان آمن، لأن فيه أرقام الطلاب وصور ورقهم.", "done");
+  }
+  function bkBad(t) { var e = new Error(t); e.show = true; return e; }
+  // only the expected values get in, whatever is in the file
+  function bkExam(x) {
+    if (!x || typeof x.id !== "string" || !LAYOUTS[x.sheet] || !Array.isArray(x.key)) throw bkBad("الملف فيه امتحان غير مفهوم.");
+    var ans = function (a) { return Array.from({ length: MAXQ }, function (_, i) { return a && [0, 1, 2, 3].indexOf(a[i]) >= 0 ? a[i] : null; }); };
+    var e = { id: x.id, name: String(x.name || ""), sheet: x.sheet, n: Math.max(1, Math.min(LAYOUTS[x.sheet].nq, x.n | 0 || LAYOUTS[x.sheet].nq)), key: ans(x.key) };
+    if (x.vers) e.vers = x.vers | 0;
+    if (Array.isArray(x.alt)) e.alt = x.alt.map(ans);
+    return e;
+  }
+  function bkPaper(p) {
+    var L = p && LAYOUTS[p.sheet], arr = function (a, n) { return Array.isArray(a) && a.length === n; };
+    if (!L || typeof p.id !== "string" || !p.det || !arr(p.det.answers, L.nq) || !Array.isArray(p.det.bubbles) || !arr(p.finalAns, L.nq) || !arr(p.manual, L.nq) || !arr(p.idVal, L.nid) || !arr(p.verVal, 1)) throw bkBad("الملف فيه ورقة غير مفهومة.");
+    return bRec(p);
+  }
+  async function bkLoad(file) {
+    var h = MAGIC.length + 10, top = await file.slice(0, h).text(), n = +top.slice(MAGIC.length), o;
+    if (top.slice(0, MAGIC.length) !== MAGIC || !(n > 0)) throw bkBad("ده مش ملف نسخة احتياطية من الموقع ده.");
+    try { o = JSON.parse(await file.slice(h, h + n).text()); } catch (e) { throw bkBad("ملف النسخة ناقص أو تالف."); }
+    if (!Array.isArray(o.exams) || !Array.isArray(o.papers) || !Array.isArray(o.sizes) || o.sizes.length !== o.papers.length ||
+      o.sizes.reduce(function (s, v) { return s + v; }, h + n) !== file.size) throw bkBad("ملف النسخة ناقص أو تالف.");
+    var exams = o.exams.map(bkExam), pos = h + n, by = {}, added = 0, same = 0, copies = 0, papers = 0;
+    o.papers.map(bkPaper).forEach(function (p, i) { (by[p.exam] = by[p.exam] || []).push({ p: p, img: o.sizes[i] ? file.slice(pos, pos + o.sizes[i]) : null }); pos += o.sizes[i]; });
+    var only = store.exams.length === 1 && !store.exams[0].key.some(function (k) { return k != null; }) && !(await dbPapers(store.exams[0].id)).length ? store.exams[0] : null; // the empty exam of a new device
+    for (var i = 0; i < exams.length; i++) {
+      var e = exams[i], list = by[e.id] || [], old = store.exams.filter(function (x) { return x.id === e.id; })[0], recs = [];
+      list.sort(function (a, b) { return a.p.at - b.p.at; });
+      if (old) { // never overwrite: skip what is already here, and bring a different version in as a separate exam
+        var mine = await dbPapers(e.id);
+        if (JSON.stringify(bkExam(old)) === JSON.stringify(e) && JSON.stringify(mine.map(bRec)) === JSON.stringify(list.map(function (x) { return x.p; }))) { same++; continue; }
+        e.id = uid(); e.name = (e.name || "بدون اسم") + " (من النسخة الاحتياطية)"; copies++;
+      }
+      for (var k = 0; k < list.length; k++) { // read the photos before the transaction starts
+        var p = list[k].p; p.exam = e.id; if (old) p.id = "p" + uid();
+        recs.push([p, list[k].img ? new Blob([await list[k].img.arrayBuffer()], { type: "image/jpeg" }) : null]);
+      }
+      await dbDo("readwrite", function (P, I) { recs.forEach(function (r) { P.put(r[0]); if (r[1]) I.put(r[1], r[0].id); }); });
+      store.exams.push(e); store.cur = e.id; added++; papers += recs.length; save();
+    }
+    if (only && added) store.exams = store.exams.filter(function (x) { return x !== only; });
+    save(); clearResult(); renderExam(); await bLoad(true);
+    bkMsg(added ? "تم الاسترجاع. عدد الامتحانات: " + added + "، وعدد الورق: " + papers + "." + (copies ? " الامتحانات اللي عندك بشكل مختلف اتضافت كنسخة منفصلة، ومفيش حاجة اتمسحت." : "") + (same ? " وفيه " + same + " موجود عندك زي ما هو." : "") : "كل اللي في النسخة موجود على الجهاز بالفعل.", "done");
+  }
+  async function bkRun(fn, fail) {
+    if (B.busy) { bkMsg("استنى لحد ما قراءة الورق تخلص.", "err"); return; }
+    $("bkSave").disabled = $("bkFile").disabled = true; bkMsg("لحظة واحدة…");
+    try { await fn(); } catch (err) { console.error(err); bkMsg(err && err.show ? err.message : fail, "err"); }
+    $("bkSave").disabled = $("bkFile").disabled = false;
+  }
+  $("bkSave").addEventListener("click", function () { bkRun(bkSave, "تعذر عمل النسخة الاحتياطية على المتصفح ده."); });
+  $("bkFile").addEventListener("change", function () { var f = this.files[0]; this.value = ""; if (f) bkRun(function () { return bkLoad(f); }, "تعذر استرجاع النسخة. ممكن مساحة الجهاز مش كفاية."); });
+
+  // ===== Batch grading (web build only). tools/make-web.js inserts this inside the page's main function, so it shares its state. =====
+  var B = { exam: null, items: [], open: null, busy: false, stop: false, dbFail: false, loading: null }, BSHEET = "s15"; // BSHEET: sheet type of the papers in the list
+
+  var WIDE = matchMedia("(min-width: 1280px)"); // list, photo and answers side by side
+  function bMsg(t, cls) { $("bMsg").innerHTML = $("bMsg2").innerHTML = ""; if (t) $(B.items.length ? "bMsg2" : "bMsg").appendChild(mk("div", "note " + (cls || ""), t)); }
   function bValid() { return B.exam && store.exams.indexOf(B.exam) >= 0 && B.exam.sheet === BSHEET; }
 
   // --- results of one paper ---
@@ -1090,57 +1347,166 @@ if (typeof module !== "undefined") module.exports = OMR;
 
   // --- list ---
   function bRender() {
-    var has = B.items.length > 0; $("bOut").hidden = !has; $("bAsk").hidden = true;
+    var has = B.items.length > 0, nid = LAYOUTS[cur().sheet].nid; $("bOut").hidden = !has; $("work").className = !has ? "" : B.open && B.open.det.bubbles.length && bValid() ? "has solo" : "has"; // solo: everything is edited on the photo $("bAsk").hidden = true;
+    $("batch").hidden = !nid && !B.busy; $("h-scan").parentNode.hidden = !!nid; // sheets without a student ID are read one at a time
     if (!has) return;
-    var ok = bValid(); $("bXlsx").disabled = $("bReview").disabled = !ok || B.busy; $("bClear").disabled = B.busy;
-    var body = $("bRows"); body.innerHTML = "";
-    if (!ok) { $("bSum").textContent = "الامتحان الخاص بهذا الورق اتحذف أو نوع ورقته اتغير. ارجع لنوع «" + sheetName(BSHEET) + "» أو امسح القائمة."; return; }
+    var ok = bValid(); $("bXlsx").disabled = !ok || B.busy; $("bClear").disabled = B.busy;
+    var body = $("bRows"); B.drawing = true; body.innerHTML = ""; B.drawing = false;
+    if (!ok) { $("bSum").textContent = "نوع ورقة الامتحان اتغير. ارجع لنوع «" + sheetName(BSHEET) + "» عشان يظهر الورق المحفوظ، أو امسحه."; return; }
+    var find = $("bFind").value.trim().toLowerCase().replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); });
     var dups = bDups(), need = 0, multi = nVer(B.exam) > 1, less = [];
     for (var v0 = 0; v0 < nVer(B.exam); v0++) if (bGraded(v0) < B.exam.n) less.push((multi ? "نموذج " + LET[v0] + ": " : "") + (B.exam.n - bGraded(v0)) + " سؤال");
     B.items.forEach(function (it, i) {
-      var iss = bIssues(it, dups); if (iss.length) need++;
-      if ($("bOnly").checked && !iss.length) return;
-      var tr = mk("tr", it === B.open ? "cur" : ""), st = mk("td"), act = mk("td", "act"), id = mk("td", "num", bUnread(it) ? "" : bId(it));
-      tr.appendChild(mk("td", "num", String(i + 1))); var nm = mk("td", "fn", it.name); nm.title = it.name; tr.appendChild(nm); tr.appendChild(id);
-      tr.appendChild(mk("td", "num", bUnread(it) ? "" : bVer(it) == null ? "؟" : bScore(it) + " / " + bGraded(bVer(it)) + (multi ? " (" + LET[bVer(it)] + ")" : "")));
-      st.appendChild(mk("span", "chip " + (iss.length ? (bUnread(it) ? "bad" : "warn") : "good"), iss.length ? iss.join("، ") : (it.approved ? "تمت المراجعة" : "سليمة"))); tr.appendChild(st);
-      var v = mk("button", "", "عرض الحل"); v.type = "button"; v.disabled = B.busy; v.addEventListener("click", function () { bOpen(it); });
-      var x = mk("button", "danger", "حذف"); x.type = "button"; x.disabled = B.busy; x.setAttribute("aria-label", "حذف " + it.name + " من القائمة");
-      x.addEventListener("click", function () { if (B.open === it) clearResult(); B.items.splice(B.items.indexOf(it), 1); B.saved = !B.items.length; bRender(); });
-      act.appendChild(v); act.appendChild(x); tr.appendChild(act); body.appendChild(tr);
+      var iss = bIssues(it, dups), un = bUnread(it), v = bVer(it); if (iss.length) need++;
+      if (it !== B.open && $("bOnly").checked && !iss.length || find && (bId(it) + " " + it.name).toLowerCase().indexOf(find) < 0) return;
+      var tr = mk("tr", it === B.open ? "cur" : ""), st = mk("td");
+      tr.appendChild(mk("td", "num n", String(i + 1)));
+      tr.dataset.i = i; tr.appendChild(bIdCell(it, un, dups));
+      tr.appendChild(mk("td", "num", un ? "" : v == null ? "؟" : bScore(it) + "/" + bGraded(v) + (multi ? " " + LET[v] : "")));
+      st.appendChild(mk("span", "chip " + (iss.length ? (un ? "bad" : "warn") : "good"), iss.length ? (un ? "مشكلة" : !bIdFull(it) ? "رقم ناقص" : dups[bId(it)] > 1 ? "رقم مكرر" : v == null ? "النموذج؟" : "مراجعة") : it.approved ? "✓ معتمدة" : "✓ سليمة")); tr.appendChild(st);
+      tr.title = it.name + (iss.length ? "\n" + iss.join("، ") : "");
+      body.appendChild(tr);
     });
-    $("bSum").textContent = "امتحان «\u2068" + (B.exam.name || "بدون اسم") + "\u2069»: " + B.items.length + " ورقة، " + (need ? need + " تحتاج مراجعة." : "كلها جاهزة.") +
-      (less.length ? " انتبه: أسئلة بدون إجابة نموذجية ولا تُحسب: " + less.join("، ") + "." : "");
+    if (!body.children.length) { var none = mk("tr"), nd = mk("td", "none", "مفيش ورق مطابق."); nd.colSpan = 4; none.appendChild(nd); body.appendChild(none); }
+    var ed = B.edit && body.querySelector("input.now"); if (ed) { ed.focus({ preventScroll: true }); var qm = ed.value.indexOf("?"); if (B.sel) ed.setSelectionRange(B.sel[0], B.sel[1]); else if (qm >= 0) ed.setSelectionRange(qm, qm + 1); else ed.select(); }
+    bNavUpd(dups);
+    $("bSum").textContent = B.items.length + " ورقة، " + (need ? need + " محتاجة مراجعة." : "كلها جاهزة.") +
+      (less.length ? " أسئلة من غير إجابة نموذجية ومش محسوبة: " + less.join("، ") + "." : "") +
+      (B.dbFail ? " انتبه: الحفظ على الجهاز مش شغال (المساحة أو إعدادات المتصفح)، فنزّل ملف Excel قبل ما تقفل الصفحة." : "");
   }
 
-  // --- one paper, shown in the normal result card so every edit works the same way ---
+  // The ID is edited in the list: a wrong one is already a text box, a good one becomes a box when its number is clicked again.
+  function bIdCell(it, un, dups) {
+    var td = mk("td", "num id"), bad = un || !bIdFull(it) || dups[bId(it)] > 1, now = B.edit === it, txt = it.idVal.some(function (v) { return v != null; }) ? bId(it) : "";
+    if (B.busy || !bad && !now) { var go = mk("button", "", txt || "لم تُقرأ"); go.type = "button"; go.disabled = B.busy; go.title = "اضغط مرة تانية لتعديل الرقم"; if (it === B.open) go.setAttribute("aria-current", "true"); td.appendChild(go); return td; }
+    var x = mk("input", (bad ? "bad" : "") + (now ? " now" : "")); x.type = "text"; x.inputMode = "numeric"; x.autocomplete = "off"; x.maxLength = it.idVal.length; x.placeholder = "اكتب الرقم"; x.setAttribute("aria-label", "رقم الطالب، ورقة " + (B.items.indexOf(it) + 1));
+    x.value = now && B.editVal != null ? B.editVal : txt;
+    x.addEventListener("focus", function () { if (B.edit !== it) { B.edit = it; B.editVal = B.sel = null; var q = x.value.indexOf("?"); setTimeout(function () { if (document.activeElement === x) { if (q >= 0) x.setSelectionRange(q, q + 1); else x.select(); } }, 0); } });
+    x.addEventListener("input", function () { x.value = x.value.replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); }).replace(/[^0-9?]/g, ""); B.editVal = x.value; B.sel = [x.selectionStart, x.selectionEnd]; });
+    x.addEventListener("blur", function () { if (!B.drawing && B.edit === it) bIdDone(it, x.value); });
+    x.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter" && ev.key !== "Escape" && ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+      ev.preventDefault(); ev.stopPropagation();
+      if (ev.key === "Escape") { B.edit = null; bRender(); return; }
+      if (bIdDone(it, x.value) && ev.key !== "Enter") { if (B.open === it) bStep(ev.key === "ArrowDown" ? 1 : -1); }
+    });
+    td.appendChild(x); return td;
+  }
+  function bIdDone(it, s) { // true when the number was accepted
+    var n = it.idVal.length, old = it.idVal.map(function (v) { return v == null ? "?" : v; }).join("");
+    if (s === "" ? /^\?+$/.test(old) : s === old) { B.edit = null; bRender(); return true; }
+    if (s.length !== n) { B.edit = null; bRender(); bMsg("رقم الطالب لازم يكون " + n + " أرقام. كتبت " + s.length + "، فالرقم فضل زي ما كان.", "err"); return false; }
+    B.edit = null; bMsg("");
+    for (var i = 0; i < n; i++) it.idVal[i] = s[i] === "?" ? null : +s[i];
+    if (B.open === it) { buildId(); renderResult(); } else { bSave(it); bRender(); }
+    return true;
+  }
+  // While a number is being typed, a press on another row must not redraw the list before the click arrives, or the click is lost.
+  $("bRows").addEventListener("mousedown", function (ev) { if (B.edit && !ev.target.classList.contains("now") && ev.target !== document.activeElement) ev.preventDefault(); });
+  $("bRows").addEventListener("click", function (ev) {
+    var at = ev.target.closest("tr"), it = at && B.items[at.dataset.i], box = ev.target.tagName === "INPUT", act = document.activeElement; if (!it || B.busy) return;
+    if (B.edit && B.edit !== it && act && act.closest("#bRows")) {
+      if (!bIdDone(B.edit, act.value)) return; // the message says what is wrong with the number
+      if (box) { B.edit = it; B.editVal = B.sel = null; bRender(); }
+    }
+    if (!WIDE.matches && box) return; // on a phone opening the paper would move the list away while typing
+    if (B.want !== it) { bOpen(it); return; }
+    if (ev.target.closest("td.id") && B.edit !== it) { B.edit = it; B.editVal = B.sel = null; bRender(); }
+  });
+
+  // Actions for the open paper. On a phone the bar sits at the bottom of the screen and also moves between papers.
+  $("msg").parentNode.insertBefore($("work"), $("msg").nextSibling); $("work").appendChild($("res"));
   var bNav = mk("div", "bnav"); bNav.hidden = true; $("res").insertBefore(bNav, $("res").firstChild);
-  var bTitle = mk("b"); bNav.appendChild(bTitle);
-  var bRow = mk("div", "row"); bNav.appendChild(bRow);
-  function bBtn(t, cls, fn) { var b = mk("button", cls, t); b.type = "button"; b.addEventListener("click", fn); bRow.appendChild(b); return b; }
-  var bPrev = bBtn("السابقة", "", function () { bStep(-1); }), bNext = bBtn("التالية", "", function () { bStep(1); });
-  bBtn("اعتماد الورقة", "primary", function () {
-    var it = B.open; if (!it) return; it.approved = true; B.saved = false;
+  function bBtn(t, cls, label, fn) { var b = mk("button", cls, t); b.type = "button"; b.title = label; b.setAttribute("aria-label", label); b.addEventListener("click", fn); bNav.appendChild(b); return b; }
+  var bPrev = bBtn("السابقة", "nw", "الورقة السابقة", function () { bStep(-1); });
+  var bTitle = mk("div", "btitle"); bNav.appendChild(bTitle);
+  var bNext = bBtn("التالية", "nw", "الورقة التالية", function () { bStep(1); });
+  var bOk = bBtn("اعتماد", "primary", "اعتماد الورقة والانتقال للورقة التالية المحتاجة مراجعة (Enter)", function () { bApprove(); }); bOk.appendChild(mk("span", "wide", "والتالي"));
+  bBtn("القائمة", "nw", "رجوع لقائمة الطلاب", function () { $("bOut").scrollIntoView({ block: "start" }); });
+  var bSide = mk("div", "bside"), bInfo = mk("div", "note"), bFlags = mk("div", "bflags"), bDel = mk("button", "danger", "حذف الورقة"), bTools = document.querySelector(".ptools"); bInfo.hidden = true;
+  bSide.appendChild(bInfo); bSide.appendChild(bFlags); $("resTop").insertBefore(bSide, $("resTop").firstChild);
+  bDel.type = "button"; bDel.id = "bDel"; bDel.hidden = true; bTools.appendChild(bDel);
+  function bPlace() { // one row above the photo on a computer; on a phone the tools stay with the photo
+    var top = WIDE.matches && $("work").classList.contains("solo");
+    if (top && bTools.parentNode !== bNav) { bNav.appendChild(bSide); bNav.appendChild(bTools); }
+    if (!top && bTools.parentNode === bNav) { $("resTop").insertBefore(bSide, $("resTop").firstChild); $("rphoto").insertBefore(bTools, $("rphoto").firstChild); }
+  }
+  bDel.addEventListener("click", function () { // saved work, so ask once more
+    var it = B.open; if (!it) return;
+    if (bDel.dataset.sure !== it.id) { bDel.dataset.sure = it.id; bDel.textContent = "اضغط لتأكيد حذف الورقة"; setTimeout(bDelOff, 3000); return; }
+    var near = bNear(1, bDups()) || bNear(-1, bDups()); clearResult(); B.last = null;
+    B.items.splice(B.items.indexOf(it), 1); bForget([it.id]); bRender(); if (near) bOpen(near);
+  });
+  function bDelOff() { delete bDel.dataset.sure; bDel.textContent = "حذف الورقة"; }
+  function bNear(d, dups) { // the next paper in direction d; with the filter on, papers that are fine are skipped
+    var i = B.items.indexOf(B.want || B.open); if (i < 0) return null;
+    for (i += d; B.items[i]; i += d) if (!$("bOnly").checked || bIssues(B.items[i], dups).length) return B.items[i];
+    return null;
+  }
+  function bStep(d) { var it = bNear(d, bDups()); if (it) bOpen(it); }
+  function bApprove() {
+    var it = B.open; if (!it || B.want !== it) return; it.approved = true; bSave(it);
     var dups = bDups(), at = B.items.indexOf(it), nxt = null;
     for (var k = 1; k < B.items.length && !nxt; k++) { var c = B.items[(at + k) % B.items.length]; if (!c.approved && bIssues(c, dups).length) nxt = c; }
-    if (nxt) bOpen(nxt); else { bBack(); bMsg("مفيش ورق تاني محتاج اعتماد. تقدر تنزّل ملف Excel.", "done"); }
+    if (nxt) bOpen(nxt); else { renderResult(); bMsg("مفيش ورق تاني محتاج مراجعة. تقدر تنزّل ملف Excel.", "done"); if (!WIDE.matches) $("bOut").scrollIntoView({ block: "end" }); }
+  }
+  function bNavUpd(dups) {
+    if (!B.open) return;
+    var it = B.open, iss = bIssues(it, dups).filter(function (x) { return !/^\d+ أسئلة|^سؤال/.test(x); }), v = bVer(it); // questions to review have their own note below
+    bPrev.disabled = !bNear(-1, dups); bNext.disabled = !bNear(1, dups);
+    bTitle.innerHTML = ""; bTitle.appendChild(mk("b", "", bUnread(it) ? "ورقة لم تُقرأ" : bId(it))); bTitle.appendChild(mk("small", "", "ورقة " + (B.items.indexOf(it) + 1) + " من " + B.items.length + (it.approved ? " · معتمدة ✓" : ""))); bTitle.title = it.name;
+    if (!bUnread(it) && v != null) bTitle.lastChild.insertBefore(mk("span", "wide", bScore(it) + " من " + bGraded(v) + (nVer(B.exam) > 1 ? " · نموذج " + LET[v] : "") + " · "), bTitle.lastChild.firstChild);
+    bInfo.hidden = !iss.length; bInfo.textContent = iss.join("، ") + (bUnread(it) ? ". اكتب الإجابات بنفسك من الصورة، أو احذف الورقة." : ".") + (v == null && !bUnread(it) ? " اضغط على دايرة النموذج في الصورة." : "");
+    bFlags.innerHTML = "";
+    var left = 0;
+    if (!bUnread(it)) for (var q = 0; q < B.exam.n; q++) if (pending(q) && ++left <= 4) (function (q) {
+      var c = mk("button", "", "سؤال " + (q + 1) + ": " + STAT[det.answers[q].status]); c.type = "button"; c.title = "عرض السؤال في الصورة"; c.addEventListener("click", function () { if (!WIDE.matches) setZoom(Math.max(zoom, tapZoom())); showQ(q); }); bFlags.appendChild(c);
+    })(q);
+    if (left > 4) bFlags.appendChild(mk("span", "hint", "و" + (left - 4) + " كمان"));
+    bPlace(); layPhoto();
+  }
+  function inWork() { var r = $("work").getBoundingClientRect(); return r.top < innerHeight / 2 && r.bottom > innerHeight / 2; }
+  document.addEventListener("keydown", function (ev) { // up and down move through the list, as in Excel; Enter approves
+    if (!B.open || !inWork() || ev.altKey || ev.metaKey || ev.shiftKey || ev.ctrlKey && ev.key !== "Enter") return;
+    var el = ev.target, typing = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.type !== "checkbox" && !el.closest("#bOut");
+    if (typing || el.closest && el.closest("#pbox")) return;
+    if (ev.key === "Enter") { if (!ev.ctrlKey && el.closest("button, label, summary, input")) { if (!el.closest("#bRows")) return; } ev.preventDefault(); bApprove(); }
+    else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); bStep(ev.key === "ArrowDown" ? 1 : -1); }
   });
-  bBtn("رجوع للقائمة", "", function () { bBack(); });
-  function bStep(d) { var i = B.items.indexOf(B.open) + d; if (B.items[i]) bOpen(B.items[i]); }
-  function bBack() { clearResult(); bRender(); $("batch").scrollIntoView({ block: "start" }); }
-  function bOpen(it) {
+  // on a computer a paper is always open beside the list
+  function bAuto() {
+    if (!WIDE.matches || B.busy || B.open || B.want || !B.items.length || !bValid()) return;
+    var d = bDups(), it = B.items.indexOf(B.last) >= 0 ? B.last : B.items.filter(function (x) { return bIssues(x, d).length; })[0] || B.items[0];
+    bOpen(it, B.shown); B.shown = true; // opening the page goes straight to the review; later changes stay where the user is
+  }
+  WIDE.addEventListener("change", function () { zoom = 0; bRender(); bAuto(); });
+  function bOpen(it, quiet) { // quiet: shown without moving the page
     if (!bValid()) return;
-    if (cur() !== B.exam) { store.cur = B.exam.id; save(); renderExam(); }
-    var url = URL.createObjectURL(it.img), img = new Image();
-    B.want = it;
+    B.want = it; if (!quiet) bMsg("");
+    (it.img ? Promise.resolve(it.img) : dbImage(it.id)).then(function (blob) {
+      if (B.want !== it) return;
+      if (blob) bShow(it, blob, quiet); else bMsg("صورة الورقة دي مش موجودة على الجهاز.", "err");
+    }, dbFailed);
+  }
+  function bShow(it, blob, quiet) {
+    var url = URL.createObjectURL(blob), img = new Image();
     img.onload = function () {
       URL.revokeObjectURL(url); if (B.want !== it) return;
       var c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext("2d").drawImage(img, 0, 0);
-      showMsg(""); bMsg(""); B.open = it; srcCanvas = c; det = it.det; finalAns = it.finalAns; manual = it.manual; idVal = it.idVal; verVal = it.verVal;
+      showMsg(""); bDelOff(); B.open = B.last = it; bNav.hidden = false; bDel.hidden = false; srcCanvas = c; det = it.det; finalAns = it.finalAns; manual = it.manual; idVal = it.idVal; verVal = it.verVal;
       buildId(); renderResult();
-      var i = B.items.indexOf(it); bNav.hidden = false; bTitle.textContent = "ورقة " + (i + 1) + " من " + B.items.length + " · " + it.name + (bUnread(it) ? " · " + it.err + ". اكتب الإجابات بنفسك من الصورة، أو احذفها من القائمة." : "");
-      bPrev.disabled = i === 0; bNext.disabled = i === B.items.length - 1;
-      $("res").scrollIntoView({ block: "start" });
+      var row = $("rlist").querySelector(".hl"), R = $("res"), li = $("bRows").querySelector(".cur"), box = $("bRows").closest(".btable"), lb = (li || box).getBoundingClientRect(), bb = box.getBoundingClientRect(), head = box.querySelector("thead").offsetHeight;
+      if (li) if (lb.top < bb.top + head) box.scrollTop -= bb.top + head - lb.top; else if (lb.bottom > bb.bottom) box.scrollTop += lb.bottom - bb.bottom;
+      if (WIDE.matches) {
+        R.scrollTop = 0; if ($("work").classList.contains("solo")) { if (zoom && hl != null) showQ(hl); else homePhoto(); }
+        else if (row) R.scrollTop = Math.max(0, row.getBoundingClientRect().bottom - R.getBoundingClientRect().bottom + 12);
+        if (!quiet && Math.abs($("work").getBoundingClientRect().top) > 30) $("work").scrollIntoView({ block: "start" });
+        return;
+      }
+      if (quiet) return;
+      // on a phone come close to the question that needs review
+      if ($("work").classList.contains("solo")) { if (hl != null) { setZoom(tapZoom()); showQ(hl); } $("res").scrollIntoView({ block: "start" }); }
+      else $("res").scrollIntoView({ block: "start" });
     };
     img.src = url;
   }
@@ -1148,11 +1514,36 @@ if (typeof module !== "undefined") module.exports = OMR;
   (function () {
     var rr = renderResult, is = idState, cl = clearResult, pe = pending, re = renderExam, of = onFile;
     pending = function (q) { return !(B.open && B.open.approved) && pe(q); };
-    renderResult = function () { rr(); if (B.open) { B.saved = false; bRender(); } };
-    idState = function () { is(); if (B.open) { B.saved = false; bRender(); } };
-    clearResult = function () { cl(); B.open = B.want = null; bNav.hidden = true; };
-    renderExam = function () { re(); bRender(); };
+    renderResult = function () { rr(); if (B.open) { bSave(B.open); bRender(); } };
+    idState = function () { is(); if (B.open) { bSave(B.open); bRender(); } };
+    clearResult = function () { cl(); B.open = B.want = null; $("work").classList.remove("solo"); bPlace(); bFlags.innerHTML = ""; bNav.hidden = bInfo.hidden = bDel.hidden = true; };
+    renderExam = function () {
+      re();
+      if (B.exam && store.exams.indexOf(B.exam) < 0) { // the exam was deleted: its papers go with it
+        B.stop = true; dbPapers(B.exam.id).then(function (a) { return bForget(a.map(function (p) { return p.id; })); }).catch(dbFailed);
+      }
+      bLoad(); if (!B.items.length && !B.busy) BSHEET = cur().sheet;
+      bKeySum(); bRender(); bAuto();
+    };
     onFile = function (f) { if (f) clearResult(); of(f); };
+  })();
+
+  $("delExam").addEventListener("click", function () { if (delArmed && B.items.length) this.textContent = "هيتمسح ومعاه " + B.items.length + " ورقة. اضغط للتأكيد"; });
+
+  // --- parts not needed every time are folded ---
+  function bFold(first, last, title) { // puts the elements from first to last inside a fold
+    var d = mk("details", "fold"), s = mk("summary", "", title), p = first.parentNode; d.appendChild(s); p.insertBefore(d, first);
+    for (var n = first, nx; n; n = nx) { nx = n === last ? null : n.nextSibling; d.appendChild(n); }
+    return d;
+  }
+  var keyFold = bFold($("quick").closest(".row"), $("keyline"), "");
+  function bKeySum() { var e = cur(), nv = nVer(e), s = []; for (var v = 0; v < nv; v++) s.push((nv > 1 ? "نموذج " + LET[v] + ": " : "") + keyed(e, v) + " من " + e.n); keyFold.firstChild.textContent = "الإجابة النموذجية (" + s.join("، ") + ")"; }
+  function bKeyFold() { var e = cur(), full = true; for (var v = 0; v < nVer(e); v++) if (keyed(e, v) < e.n) full = false; keyFold.open = !full; } // closed once every answer is there
+  (function () {
+    var sh = $("h-sheets").parentNode, bk = $("backup"), main = bk.parentNode; main.insertBefore(sh, bk);
+    [[sh, "ورق الإجابة للطباعة (PDF أو Word)"], [bk, "الحفظ والنسخة الاحتياطية"]].forEach(function (x) { x[0].querySelector("h2").hidden = true; bFold(x[0].firstChild, x[0].lastChild, x[1]); });
+    document.querySelector("header .sub").textContent = "كل حاجة بتتحفظ على الجهاز ده بس.";
+    var h = mk("p", "hint", "لتصحيح مجموعة ورق مرة واحدة مع ملف Excel، اختر نوع ورقة فيه رقم الطالب."); $("h-scan").parentNode.appendChild(h);
   })();
 
   // --- reading files ---
@@ -1176,25 +1567,30 @@ if (typeof module !== "undefined") module.exports = OMR;
     return { err: err, det: { answers: a, bubbles: [], warn: false }, finalAns: a.map(function () { return null; }), manual: a.map(function () { return false; }),
       verVal: [null], idVal: Array.from({ length: LAYOUTS[BSHEET].nid }, function () { return null; }) };
   }
+  function bDet(r) { return { answers: r.answers, warn: r.warn, bubbles: r.bubbles.map(function (b) { return { q: b.q, j: b.j, x: b.x, y: b.y, rp: b.rp }; }) }; }
   async function bAdd(c, name) {
     var out = readCanvas(c, BSHEET), r = out.res, it;
     if (out.other) it = bBlank("ورقة من نوع تاني");
     else if (!r.ok) it = bBlank(r.error === "old" ? "ورقة من تصميم أقدم" : r.error === "quality" ? "الصورة غير واضحة" : "لم أجد المربعات السوداء");
-    else it = { err: null, det: { answers: r.answers, warn: r.warn, bubbles: r.bubbles.map(function (b) { return { q: b.q, j: b.j, x: b.x, y: b.y, rp: b.rp }; }) },
+    else it = { err: null, det: bDet(r),
       finalAns: r.answers.map(function (a) { return a.status === "ok" ? a.answer : null; }), manual: r.answers.map(function () { return false; }),
       verVal: [readVer(r.version)], idVal: r.idDigits.map(function (a) { return a.status === "ok" ? a.answer : null; }) };
-    it.name = name; it.approved = false;
-    it.img = await new Promise(function (res) { c.toBlob(res, "image/jpeg", 0.85); });
+    var img = await new Promise(function (res) { c.toBlob(res, "image/jpeg", 0.85); });
     c.width = c.height = 0; // free the pixels now; long PDFs would otherwise fill the memory
-    B.items.push(it); B.saved = false;
+    if (store.exams.indexOf(B.exam) < 0) return; // the exam was deleted meanwhile
+    B.items.push(bNew(it, name, img)); await bSave(it);
   }
   function bProg(done, total, t) { $("bBar").max = Math.max(1, total); $("bBar").value = done; $("bProgT").textContent = t; }
   async function bRun(files) {
     var e = cur(), bad = [];
     if (!LAYOUTS[e.sheet].nid) { bMsg("اختر من «نوع الورقة» بالأعلى نوع فيه رقم الطالب: «" + sheetName("s15") + "» أو «" + sheetName("f45") + "»، واكتب الإجابة النموذجية.", "err"); return; }
-    if (B.items.length && (B.exam !== e || e.sheet !== BSHEET)) { bMsg("القائمة الحالية تخص امتحان أو نوع ورق آخر. نزّل ملفها ثم امسحها قبل إضافة ورق لهذا الامتحان.", "err"); return; }
+    if (B.busy) return;
+    await B.loading; if (cur() !== e) return;
+    if (B.items.length && e.sheet !== BSHEET) { bMsg("الورق المحفوظ في الامتحان ده من نوع آخر. اعمل امتحان جديد للنوع ده، أو امسح القائمة.", "err"); return; }
     if (noKey(e).length) { bMsg(noKeyMsg(e), "err"); return; }
-    clearResult(); B.exam = e; BSHEET = e.sheet; B.busy = true; B.stop = false; bMsg(""); $("bFiles").disabled = true; $("bProg").hidden = false; bRender();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); // ask the browser not to clear the saved papers by itself
+    clearResult(); BSHEET = e.sheet; B.busy = true; B.stop = false; bMsg(""); $("bFiles").disabled = true; $("bProg").hidden = false; bRender();
+    var before = B.items.length;
     for (var i = 0; i < files.length && !B.stop; i++) {
       var f = files[i]; bProg(i, files.length, "جاري قراءة " + f.name); await bTick();
       try {
@@ -1217,23 +1613,23 @@ if (typeof module !== "undefined") module.exports = OMR;
       } catch (err) { console.error(err); bad.push(f.name + (err && err.name === "PasswordException" ? " (عليه كلمة سر)" : "")); }
       bRender();
     }
-    B.busy = false; $("bFiles").disabled = false; $("bProg").hidden = true; bRender();
+    B.busy = false; $("bFiles").disabled = false; $("bProg").hidden = true; bLoad(); bRender();
+    var fresh = B.items.slice(before), dd = bDups(), first = fresh.filter(function (it) { return bIssues(it, dd).length; })[0] || fresh[0];
+    if (first && bValid()) { if (WIDE.matches || fresh.length === 1) bOpen(first); else $("bOut").scrollIntoView({ block: "start" }); }
     if (bad.length) bMsg("ملفات أو صفحات لم تُفتح ولم تدخل القائمة: " + bad.join("، "), "err");
     else if (B.stop) bMsg("تم الإيقاف. الورق المقروء حتى الآن في القائمة.");
   }
   $("bFiles").addEventListener("change", function () { var fs = Array.from(this.files); this.value = ""; if (fs.length) bRun(fs); });
+  $("bCam").addEventListener("change", function () { var f = this.files[0]; this.value = ""; if (f) bRun([f]); });
   $("bStop").addEventListener("click", function () { B.stop = true; });
-  $("bOnly").addEventListener("change", bRender);
-  $("bReview").addEventListener("click", function () {
-    var d = bDups(), first = B.items.filter(function (it) { return bIssues(it, d).length; })[0]; bOpen(first || B.items[0]);
-  });
+  $("bOnly").addEventListener("change", bRender); $("bFind").addEventListener("input", bRender);
   var bArmed = null;
   $("bClear").addEventListener("click", function () {
-    var b = this; function off() { clearTimeout(bArmed); bArmed = null; b.textContent = "مسح القائمة"; }
-    if (!bArmed) { b.textContent = "اضغط للتأكيد"; bArmed = setTimeout(off, 3000); return; }
-    off(); clearResult(); B.items = []; B.exam = null; B.saved = true; bMsg(""); bRender();
+    var b = this; function off() { clearTimeout(bArmed); bArmed = null; b.textContent = "مسح الكل"; }
+    if (!bArmed) { b.textContent = "هيتمسح كل ورق الامتحان. اضغط للتأكيد"; bArmed = setTimeout(off, 4000); return; }
+    off(); clearResult(); bForget(B.items.map(function (it) { return it.id; })); B.items = []; BSHEET = cur().sheet; bMsg(""); bRender();
   });
-  window.addEventListener("beforeunload", function (ev) { if (B.items.length && !B.saved) { ev.preventDefault(); ev.returnValue = ""; } });
+  window.addEventListener("beforeunload", function (ev) { if (B.busy || (B.items.length && B.dbFail)) { ev.preventDefault(); ev.returnValue = ""; } });
 
   // --- Excel ---
   function esc(s) { return String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
@@ -1287,7 +1683,7 @@ if (typeof module !== "undefined") module.exports = OMR;
   function bExport() {
     var name = (B.exam.name || "exam").replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").trim().replace(/\s+/g, "_") || "exam";
     saveBlob(new Blob([bWorkbook()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Results_" + name + ".xlsx");
-    B.saved = true; $("bAsk").hidden = true; bMsg("تم تنزيل ملف Excel.", "done");
+    $("bAsk").hidden = true; bMsg("تم تنزيل ملف Excel.", "done");
   }
   $("bXlsx").addEventListener("click", function () {
     var d = bDups(), n = B.items.filter(function (it) { return bIssues(it, d).length; }).length;
@@ -1296,11 +1692,9 @@ if (typeof module !== "undefined") module.exports = OMR;
     a.appendChild(mk("div", "", n + " ورقة لسه محتاجة مراجعة. لو نزّلت الآن هتظهر في الملف بلون أصفر ومعها السبب."));
     var r = mk("div", "row"); r.style.marginTop = "8px"; a.appendChild(r);
     var go = mk("button", "primary", "أراجعها الأول"), any = mk("button", "", "نزّل كده"); go.type = any.type = "button"; r.appendChild(go); r.appendChild(any);
-    go.addEventListener("click", function () { $("bReview").click(); }); any.addEventListener("click", bExport);
+    go.addEventListener("click", function () { a.hidden = true; var d2 = bDups(); bOpen(B.items.filter(function (it) { return bIssues(it, d2).length; })[0] || B.items[0]); }); any.addEventListener("click", bExport);
   });
 
-  // blank sheets can also be opened in Word here
-  $("h-sheets").textContent = "ورق الإجابة للطباعة (PDF أو Word)";
 
   load(); renderExam();
 })();
