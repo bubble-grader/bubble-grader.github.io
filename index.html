@@ -110,6 +110,11 @@ body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
 .idrow input.need { border: 2px solid var(--warn); background: var(--warn-soft); }
 .hint.mono { direction: ltr; text-align: right; font-family: ui-monospace, Menlo, monospace; word-break: break-all; }
 
+.toasts { position: fixed; right: 12px; z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; max-width: min(340px, calc(100vw - 24px)); }
+.toast { background: var(--good); color: #fff; padding: 9px 14px; border-radius: 8px; font-size: .92rem; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); } .toast.bad { background: var(--bad); }
+@media (prefers-color-scheme: dark) { .toast { color: #0b1226; } }
+@media (prefers-reduced-motion: no-preference) { .toast { animation: tin .18s ease-out; } @keyframes tin { from { opacity: 0; transform: translateY(-8px); } } }
+#bVerNote { padding: 6px 10px; font-size: .82rem; }
 .kbar { margin-top: 4px; } .kbar .btn { flex: 1 1 180px; } .kbar + .hint { margin-bottom: 8px; }
 .kdlg { width: min(860px, calc(100vw - 20px)); max-width: none; max-height: calc(100dvh - 20px); padding: 14px 14px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); overflow: auto; } .kdlg::backdrop { background: rgba(0, 0, 0, .5); }
 .kdlg h2 { margin: 0; } .kpage { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .kpage .bflags { margin: 8px 0; } .knm { flex: 1 1 100px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -253,6 +258,7 @@ button:disabled { opacity: .5; cursor: default; }
   <div id="work">
     <section class="card" id="bOut" aria-label="قائمة الطلاب" hidden>
       <p id="bSum"></p>
+      <div id="bVerNote" class="note" hidden></div>
       <input id="bFind" type="text" inputmode="search" autocomplete="off" aria-label="بحث برقم الطالب" placeholder="بحث برقم الطالب">
       <label class="bfilter"><input id="bOnly" type="checkbox"> المحتاج مراجعة فقط</label>
       <div class="btable"><table>
@@ -847,7 +853,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     });
     if (!cur()) store.cur = store.exams[0].id;
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(store)); return true; } catch (e) { return false; } }
   function addExam(name, sheet) {
     sheet = sheet || (cur() ? cur().sheet : "p30");
     var e = { id: uid(), name: name, sheet: sheet, n: LAYOUTS[sheet].nq, key: [] };
@@ -1240,9 +1246,9 @@ if (typeof module !== "undefined") module.exports = OMR;
   function bRec(it) { var o = {}; FIELDS.forEach(function (k) { o[k] = it[k]; }); return o; }
   function bSave(it) {
     var img = it.img;
-    return dbDo("readwrite", function (P, I) { P.put(bRec(it)); if (img) I.put(img, it.id); }).then(function () { if (img && it.img === img) it.img = null; }, dbFailed); // the photo is read back when the paper is opened
+    return dbDo("readwrite", function (P, I) { P.put(bRec(it)); if (img) I.put(img, it.id); }).then(function () { if (img && it.img === img) it.img = null; return true; }, function (err) { dbFailed(err); return false; }); // the photo is read back when the paper is opened
   }
-  function bForget(ids) { return dbDo("readwrite", function (P, I) { ids.forEach(function (id) { P.delete(id); I.delete(id); }); }).catch(dbFailed); }
+  function bForget(ids) { return dbDo("readwrite", function (P, I) { ids.forEach(function (id) { P.delete(id); I.delete(id); }); }).then(function () { return true; }, function (err) { dbFailed(err); return false; }); }
   function dbPapers(exam) { return dbDo("readonly", function (P) { return P.index("exam").getAll(exam); }).then(function (a) { return a.sort(function (x, y) { return x.at - y.at; }); }); }
   function dbImage(id) { return dbDo("readonly", function (P, I) { return I.get(id); }); }
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -1377,6 +1383,8 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (!body.children.length) { var none = mk("tr"), nd = mk("td", "none", "مفيش ورق مطابق."); nd.colSpan = 4; none.appendChild(nd); body.appendChild(none); }
     var ed = B.edit && body.querySelector("input.now"); if (ed) { ed.focus({ preventScroll: true }); var qm = ed.value.indexOf("?"); if (B.sel) ed.setSelectionRange(B.sel[0], B.sel[1]); else if (qm >= 0) ed.setSelectionRange(qm, qm + 1); else ed.select(); }
     bNavUpd(dups);
+    var odd = [0, 0, 0, 0], no = 0; if (!multi && LAYOUTS[BSHEET].nver) B.items.forEach(function (it) { var m = it.verVal[0]; if (m > 0 && !bUnread(it)) { odd[m]++; no++; } }); // marked B, C or D in an exam with one version
+    $("bVerNote").hidden = !no; $("bVerNote").textContent = (no === 1 ? "ورقة معلّمة" : no === 2 ? "ورقتين معلّمين" : no + (no < 11 ? " ورقات" : " ورقة") + " معلّمة") + " نموذج " + LET.filter(function (_, m) { return odd[m]; }).join(" أو ") + "، والامتحان نموذج واحد. لو ناسي نموذج زوّده من «عدد نماذج الامتحان»، لو لأ تجاهل التنبيه.";
     $("bSum").textContent = B.items.length + " ورقة، " + (need ? need + " محتاجة مراجعة." : "كلها جاهزة.") +
       (less.length ? " أسئلة من غير إجابة نموذجية ومش محسوبة: " + less.join("، ") + "." : "") +
       (B.dbFail ? " انتبه: الحفظ على الجهاز مش شغال (المساحة أو إعدادات المتصفح)، فنزّل ملف Excel قبل ما تقفل الصفحة." : "");
@@ -1637,6 +1645,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     B.busy = false; $("bFiles").disabled = false; $("bProg").hidden = true; bLoad(); bRender();
     var fresh = B.items.slice(before), dd = bDups(), first = fresh.filter(function (it) { return bIssues(it, dd).length; })[0] || fresh[0];
     if (first && bValid()) { if (WIDE.matches || fresh.length === 1) bOpen(first); else $("bOut").scrollIntoView({ block: "start" }); }
+    if (fresh.length && !B.dbFail) toast("اتقرت واتحفظت " + (fresh.length === 1 ? "ورقة واحدة" : fresh.length + " ورقة"));
     if (bad.length) bMsg("ملفات أو صفحات لم تُفتح ولم تدخل القائمة: " + bad.join("، "), "err");
     else if (B.stop) bMsg("تم الإيقاف. الورق المقروء حتى الآن في القائمة.");
   }
@@ -1849,9 +1858,80 @@ if (typeof module !== "undefined") module.exports = OMR;
     P.pages.forEach(function (p) { var K = keyOf(e, p.v); for (var q = 0; q < MAXQ; q++) K[q] = q < n && q < nq ? p.ans[q] : null; });
     eVer = P.pages[0].v; var names = P.pages.map(function (p) { return LET[p.v]; }).sort(), left = noKey(e);
     kDlg.close(); save(); clearResult(); renderExam(); bKeyFold();
+    // the quick message at the top comes from save()
     kMsg("اتحفظت الإجابة النموذجية" + (vs > 1 ? " لنموذج " + names.join(" و ") : "") + " (" + n + " سؤال)." + (left.length ? " فاضل إجابة نموذج " + left.join(" و ") + "." : ""), left.length ? "" : "done");
   });
   window.addEventListener("resize", function () { if (KP && kDlg.open) KP.pages.forEach(kSize); });
+
+  // ===== A short message at the top right for every change, shown only after it is really saved =====
+  var nBox = mk("div", "toasts"); nBox.setAttribute("role", "status"); document.body.appendChild(nBox);
+  function toast(t, bad) {
+    var r = bNav.getBoundingClientRect(), top = WIDE.matches && !bNav.hidden && r.bottom > 0 && r.top < 80; // below the bar of the open paper, so its buttons stay visible
+    nBox.style.top = (top ? Math.round(r.bottom) + 10 : 12) + "px";
+    Array.from(nBox.children).forEach(function (x) { if (x.dataset.t === t.split(":")[0]) x.remove(); }); // a newer change of the same thing replaces the older message
+    var d = mk("div", "toast" + (bad ? " bad" : ""), (bad ? "✕ " : "✓ ") + t); d.dataset.t = t.split(":")[0]; nBox.insertBefore(d, nBox.firstChild);
+    while (nBox.children.length > 3) nBox.lastChild.remove();
+    setTimeout(function () { d.remove(); }, bad ? 9000 : Math.min(7000, 2200 + t.length * 45));
+  }
+  var N_FAIL = "التعديل ما اتحفظش! المساحة أو إعدادات المتصفح منعت الحفظ";
+
+  // --- exams: what is different from the last save ---
+  var nLast = null;
+  function nSnap() {
+    var o = { ids: store.exams.map(function (e) { return e.id; }), by: {} };
+    store.exams.forEach(function (e) { o.by[e.id] = { name: e.name, sheet: e.sheet, n: e.n, nv: nVer(e), keys: [0, 1, 2, 3].map(function (v) { var k = v ? e.alt && e.alt[v - 1] || [] : e.key; return Array.from({ length: MAXQ }, function (_, i) { return k[i] == null ? null : k[i]; }); }) }; });
+    return o;
+  }
+  function nExam(a, b) {
+    if (b.ids.length > a.ids.length) return "اتضاف امتحان جديد";
+    if (b.ids.length < a.ids.length) return "اتحذف الامتحان";
+    var e = cur(), x = a.by[e.id], y = b.by[e.id], out = [], many = y && y.nv > 1; if (!x || !y) return "";
+    if (x.name !== y.name) out.push("اتحفظ اسم الامتحان");
+    if (x.sheet !== y.sheet) out.push("نوع الورقة: " + sheetName(y.sheet));
+    if (x.n !== y.n) out.push("عدد الأسئلة: " + y.n);
+    if (x.nv !== y.nv) out.push("عدد النماذج: " + y.nv);
+    y.keys.forEach(function (k, v) {
+      var ch = []; k.forEach(function (j, q) { if (j !== x.keys[v][q]) ch.push(q); }); if (!ch.length) return;
+      out.push(ch.length === 1 ? "الإجابة النموذجية" + (many ? " " + LET[v] : "") + "، سؤال " + (ch[0] + 1) + ": " + (k[ch[0]] == null ? "من غير إجابة" : LET[k[ch[0]]])
+        : "اتحفظت الإجابة النموذجية" + (many ? " لنموذج " + LET[v] : "") + " (" + keyed(e, v) + " من " + e.n + ")");
+    });
+    if (out.length && many && noKey(e).length && noKey(e).length < y.nv) out.push("فاضل إجابة نموذج " + noKey(e).join(" و "));
+    return out.join(". ");
+  }
+  (function () {
+    var sv = save, re = renderExam;
+    renderExam = function () { re(); if (!nLast) nLast = nSnap(); };
+    save = function () {
+      var ok = sv(), now, t; if (!nLast) return ok;
+      now = nSnap(); t = nExam(nLast, now); nLast = now;
+      if (!ok) toast(N_FAIL, true); else if (t) toast(t);
+      return ok;
+    };
+  })();
+
+  // --- papers ---
+  var nSeen = new WeakMap();
+  function nPaper(it) { return { ans: it.finalAns.slice(), man: it.manual.slice(), id: it.idVal.slice(), ver: it.verVal[0], ok: it.approved }; }
+  function nDiff(a, b, it) {
+    var out = [], q, ch = []; for (q = 0; q < b.ans.length; q++) if (a.ans[q] !== b.ans[q] || a.man[q] !== b.man[q]) ch.push(q);
+    if (ch.length === 1) out.push("سؤال " + (ch[0] + 1) + ": " + (b.ans[ch[0]] == null ? "من غير إجابة" : LET[b.ans[ch[0]]])); else if (ch.length) out.push("اتعدلت " + ch.length + " إجابات");
+    if (a.id.join() !== b.id.join()) out.push("رقم الطالب: " + bId(it));
+    if (a.ver !== b.ver) out.push("النموذج: " + (b.ver == null ? "؟" : LET[b.ver]));
+    if (b.ok && !a.ok) out.push("اتعتمدت");
+    return out.length ? "ورقة " + (B.items.indexOf(it) + 1) + "، " + out.join("، ") : "";
+  }
+  (function () {
+    var bs = bSave, bf = bForget, br = bRender, bm = bMsg, bk = bkMsg;
+    bRender = function () { B.items.forEach(function (it) { if (!nSeen.has(it)) nSeen.set(it, nPaper(it)); }); br(); }; // as it was before any change
+    bSave = function (it) {
+      var was = nSeen.get(it), now = nPaper(it), t = was ? nDiff(was, now, it) : ""; nSeen.set(it, now);
+      return bs(it).then(function (ok) { if (!ok) toast(N_FAIL, true); else if (t) toast(t); return ok; });
+    };
+    bForget = function (ids) { return bf(ids).then(function (ok) { if (!ok) toast(N_FAIL, true); else if (ids.length) toast(ids.length === 1 ? "اتحذفت ورقة واحدة" : "اتمسح " + ids.length + " ورقة"); return ok; }); };
+    function first(t) { return t.split(/\.(?:\s|$)/)[0]; }
+    bMsg = function (t, cls) { bm(t, cls); if (t && cls === "done") toast(first(t)); };
+    bkMsg = function (t, cls) { bk(t, cls); if (t && cls === "done") toast(first(t)); };
+  })();
 
 
   load(); renderExam();
