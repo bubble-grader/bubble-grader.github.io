@@ -110,6 +110,12 @@ body::after { bottom: 0; height: env(safe-area-inset-bottom, 0px); }
 .idrow input.need { border: 2px solid var(--warn); background: var(--warn-soft); }
 .hint.mono { direction: ltr; text-align: right; font-family: ui-monospace, Menlo, monospace; word-break: break-all; }
 
+.kbar { margin-top: 4px; } .kbar .btn { flex: 1 1 180px; } .kbar + .hint { margin-bottom: 8px; }
+.kdlg { width: min(860px, calc(100vw - 20px)); max-width: none; max-height: calc(100dvh - 20px); padding: 14px 14px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); overflow: auto; } .kdlg::backdrop { background: rgba(0, 0, 0, .5); }
+.kdlg h2 { margin: 0; } .kpage { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .kpage .bflags { margin: 8px 0; } .knm { flex: 1 1 100px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kver { display: flex; gap: 8px; align-items: center; white-space: nowrap; font-weight: 600; } .kver select { width: auto; min-width: 74px; padding: 6px 10px; }
+.kpane { direction: ltr; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; } .kpane canvas { cursor: pointer; border-radius: 0; max-width: none; }
+.kfoot { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--line); margin-top: 12px; padding: 10px 0 14px; display: flex; flex-direction: column; gap: 8px; } .kfoot .primary { flex: 1 1 auto; }
 .bfilter { display: flex; gap: 8px; align-items: center; font-size: .9rem; }
 button:disabled { opacity: .5; cursor: default; }
 .fold > summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; padding: 2px 0; } .fold[open] > summary { margin-bottom: 10px; } #keygrid { margin-bottom: 6px; } .card > .fold:not(:first-child) { margin-top: 12px; }
@@ -1347,7 +1353,8 @@ if (typeof module !== "undefined") module.exports = OMR;
 
   // --- list ---
   function bRender() {
-    var has = B.items.length > 0, nid = LAYOUTS[cur().sheet].nid; $("bOut").hidden = !has; $("work").className = !has ? "" : B.open && B.open.det.bubbles.length && bValid() ? "has solo" : "has"; // solo: everything is edited on the photo $("bAsk").hidden = true;
+    var has = B.items.length > 0, nid = LAYOUTS[cur().sheet].nid; $("bOut").hidden = !has; $("work").className = !has ? "" : B.open && B.open.det.bubbles.length && bValid() ? "has solo" : "has";
+    $("bAsk").hidden = true; // solo: everything is edited on the photo
     $("batch").hidden = !nid && !B.busy; $("h-scan").parentNode.hidden = !!nid; // sheets without a student ID are read one at a time
     if (!has) return;
     var ok = bValid(); $("bXlsx").disabled = !ok || B.busy; $("bClear").disabled = B.busy;
@@ -1467,7 +1474,7 @@ if (typeof module !== "undefined") module.exports = OMR;
   }
   function inWork() { var r = $("work").getBoundingClientRect(); return r.top < innerHeight / 2 && r.bottom > innerHeight / 2; }
   document.addEventListener("keydown", function (ev) { // up and down move through the list, as in Excel; Enter approves
-    if (!B.open || !inWork() || ev.altKey || ev.metaKey || ev.shiftKey || ev.ctrlKey && ev.key !== "Enter") return;
+    if (!B.open || !inWork() || document.querySelector("dialog[open]") || ev.altKey || ev.metaKey || ev.shiftKey || ev.ctrlKey && ev.key !== "Enter") return;
     var el = ev.target, typing = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && el.type !== "checkbox" && !el.closest("#bOut");
     if (typing || el.closest && el.closest("#pbox")) return;
     if (ev.key === "Enter") { if (!ev.ctrlKey && el.closest("button, label, summary, input")) { if (!el.closest("#bRows")) return; } ev.preventDefault(); bApprove(); }
@@ -1553,6 +1560,19 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (!pdfReady) pdfReady = import(url("pdfjs-main")).then(function (L) { L.GlobalWorkerOptions.workerSrc = url("pdfjs-worker"); return L; });
     return pdfReady;
   }
+  function bIsPdf(f) { return f.type === "application/pdf" || /\.pdf$/i.test(f.name); }
+  // calls each(page number, number of pages, draw) for every page until it returns false; draw() gives the page as a canvas
+  async function bPdf(f, each) {
+    var lib = await pdfLib(), task = lib.getDocument({ data: await f.arrayBuffer(), isEvalSupported: false }), doc = await task.promise;
+    async function draw(p) {
+      var page = await doc.getPage(p), v = page.getViewport({ scale: 1 }); v = page.getViewport({ scale: 2000 / Math.max(v.width, v.height) });
+      var c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height);
+      await page.render({ canvasContext: c.getContext("2d", { willReadFrequently: true }), viewport: v, intent: "print" }).promise; // "print" does not wait for screen frames, so reading goes on when the tab is in the background
+      page.cleanup(); return c;
+    }
+    try { for (var p = 1; p <= doc.numPages; p++) if (await each(p, doc.numPages, draw.bind(null, p)) === false) break; }
+    finally { await task.destroy(); }
+  }
   function bTick() { return new Promise(function (r) { setTimeout(r, 0); }); }
   function bImage(file) {
     return new Promise(function (res, rej) {
@@ -1594,21 +1614,13 @@ if (typeof module !== "undefined") module.exports = OMR;
     for (var i = 0; i < files.length && !B.stop; i++) {
       var f = files[i]; bProg(i, files.length, "جاري قراءة " + f.name); await bTick();
       try {
-        if (f.type === "application/pdf" || /\.pdf$/i.test(f.name)) {
-          var lib = await pdfLib(), task = lib.getDocument({ data: await f.arrayBuffer(), isEvalSupported: false }), doc = await task.promise;
-          try {
-            for (var p = 1; p <= doc.numPages && !B.stop; p++) {
-              bProg(i + (p - 1) / doc.numPages, files.length, f.name + ": صفحة " + p + " من " + doc.numPages); await bTick();
-              var nm = doc.numPages > 1 ? f.name + " (صفحة " + p + ")" : f.name;
-              try {
-                var page = await doc.getPage(p), v = page.getViewport({ scale: 1 }); v = page.getViewport({ scale: 2000 / Math.max(v.width, v.height) });
-                var c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height);
-                await page.render({ canvasContext: c.getContext("2d", { willReadFrequently: true }), viewport: v, intent: "print" }).promise; // "print" does not wait for screen frames, so reading goes on when the tab is in the background
-                page.cleanup();
-                await bAdd(c, nm);
-              } catch (err) { console.error(err); bad.push(nm); }
-            }
-          } finally { await task.destroy(); }
+        if (bIsPdf(f)) {
+          await bPdf(f, async function (p, n, draw) {
+            bProg(i + (p - 1) / n, files.length, f.name + ": صفحة " + p + " من " + n); await bTick();
+            var nm = n > 1 ? f.name + " (صفحة " + p + ")" : f.name;
+            try { await bAdd(await draw(), nm); } catch (err) { console.error(err); bad.push(nm); }
+            return !B.stop;
+          });
         } else await bAdd(await bImage(f), f.name);
       } catch (err) { console.error(err); bad.push(f.name + (err && err.name === "PasswordException" ? " (عليه كلمة سر)" : "")); }
       bRender();
@@ -1694,6 +1706,143 @@ if (typeof module !== "undefined") module.exports = OMR;
     var go = mk("button", "primary", "أراجعها الأول"), any = mk("button", "", "نزّل كده"); go.type = any.type = "button"; r.appendChild(go); r.appendChild(any);
     go.addEventListener("click", function () { a.hidden = true; var d2 = bDups(); bOpen(B.items.filter(function (it) { return bIssues(it, d2).length; })[0] || B.items[0]); }); any.addEventListener("click", bExport);
   });
+
+  // ===== The answer key read from a photo or PDF of a sheet filled in with the right answers =====
+  // Nothing is saved before the user has seen what was read: one wrong key answer would spoil every student's score.
+  var KP = null; // { exam, sheet, pages: [{ name, img, bs, ans, status, v }] }
+  var kBar = mk("div", "row kbar"), kMsgBox = mk("div"); kMsgBox.setAttribute("role", "status");
+  function kInput(text, cls, cam) {
+    var l = mk("label", "btn " + cls, text), i = mk("input"); i.type = "file"; i.accept = cam ? "image/*" : "image/*,application/pdf,.pdf"; i.id = cam ? "kCam" : "kFiles";
+    if (cam) i.setAttribute("capture", "environment"); else i.multiple = true;
+    i.addEventListener("change", function () { var f = Array.from(this.files); this.value = ""; if (f.length) kRun(f); });
+    l.appendChild(i); kBar.appendChild(l); return i;
+  }
+  kInput("قراءة الإجابة من صورة أو PDF", "primary", false); kInput("تصوير الإجابة", "bcam", true);
+  keyFold.insertBefore(kBar, keyFold.children[1]);
+  keyFold.insertBefore(mk("p", "hint", "حل ورقة من نفس النوع بالإجابات الصحيحة وارفعها. لو الامتحان نماذج، ارفع ورقة لكل نموذج ومعلّم عليها دايرة النموذج. أو اكتب الإجابات بنفسك:"), keyFold.children[2]);
+  keyFold.parentNode.insertBefore(kMsgBox, keyFold.nextSibling);
+  function kMsg(t, cls) { kMsgBox.innerHTML = ""; if (t) { var d = mk("div", "note " + (cls || ""), t); d.style.marginTop = "8px"; kMsgBox.appendChild(d); } }
+  (function () { var re = renderExam; renderExam = function () { kMsg(""); re(); }; })();
+
+  var kDlg = mk("dialog", "kdlg"), kBody = mk("div", "kbody"), kFoot = mk("div", "kfoot"), kNote = mk("div"), kN = mk("label", "bfilter"), kNbox = mk("input"), kNt = mk("span"), kOk = mk("button", "primary", "اعتماد الإجابة"), kNo = mk("button", "", "إلغاء");
+  kDlg.setAttribute("aria-label", "مراجعة الإجابة النموذجية"); kNbox.type = "checkbox"; kNbox.id = "kN"; kN.appendChild(kNbox); kN.appendChild(kNt); kOk.type = kNo.type = "button"; kOk.id = "kOk"; kNo.id = "kNo";
+  var kBtns = mk("div", "row"); kBtns.appendChild(kOk); kBtns.appendChild(kNo); [kNote, kN, kBtns].forEach(function (x) { kFoot.appendChild(x); });
+  kDlg.appendChild(mk("h2", "", "راجع الإجابة النموذجية")); kDlg.appendChild(mk("p", "hint", "الأخضر هو اللي اتقرا. لو فيه إجابة غلط، اضغط على الدايرة الصحيحة في الصورة.")); kDlg.appendChild(kBody); kDlg.appendChild(kFoot); document.body.appendChild(kDlg);
+  kNo.addEventListener("click", function () { kDlg.close(); });
+  kDlg.addEventListener("close", function () { KP = null; kBody.innerHTML = ""; });
+  kNbox.addEventListener("change", kFootUpd);
+
+  // Adds one page to the key being read; returns the reason when it cannot be used.
+  function kPage(P, c, name) {
+    var out = readCanvas(c, P.sheet), r;
+    if (out.other && P.free && !P.pages.length) { P.sheet = out.other.id; out = readCanvas(c, P.sheet); } // an empty exam takes the sheet type of the key
+    if (out.other) return "دي ورقة «" + sheetName(out.other.id) + "»، والمطلوب ورقة «" + sheetName(P.sheet) + "»";
+    r = out.res; if (!r.ok) return r.error === "old" ? "ورقة من تصميم أقدم" : r.error === "quality" ? "الصورة غير واضحة" : "المربعات السوداء مش ظاهرة كلها";
+    if (r.align < 0.24) return "الصورة مش واضحة، أو الورقة مش من نوع «" + sheetName(P.sheet) + "»"; // the printed circles must be where this sheet has them: 0.54 and up on the right type, below 0.24 on a wrong one
+    var nq = LAYOUTS[P.sheet].nq, bs = r.bubbles.filter(function (b) { return b.q < nq; });
+    P.pages.push({ name: name, img: c, bs: bs, warn: r.warn, v: LAYOUTS[P.sheet].nver ? readVer(r.version) : 0,
+      ans: r.answers.map(function (a) { return a.status === "ok" ? a.answer : null; }), status: r.answers.map(function (a) { return a.status; }) });
+  }
+  async function kRun(files) {
+    var e = cur(), bad = [], MAX = 4; if (B.busy || KP) return;
+    await B.loading; if (cur() !== e) return;
+    var any = B.items.length > 0; for (var v = 0; v < 4; v++) if ((v ? e.alt && e.alt[v - 1] || [] : e.key).some(function (k) { return k != null; })) any = true;
+    var P = KP = { exam: e, sheet: e.sheet, free: !any, pages: [] };
+    kMsg("جاري قراءة الإجابة…");
+    async function add(c, name) { await bTick(); if (P.pages.length >= MAX) { bad.push(name + ": أقصى عدد " + MAX + " ورقات"); return; } var why = kPage(P, c, name); if (why) bad.push(name + ": " + why); }
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      try {
+        if (bIsPdf(f)) await bPdf(f, async function (p, n, draw) {
+          if (n > MAX) { bad.push(f.name + ": فيه " + n + " صفحة. الإجابة النموذجية أقصاها " + MAX + " صفحات، واحدة لكل نموذج"); return false; }
+          await add(await draw(), n > 1 ? f.name + " (صفحة " + p + ")" : f.name);
+        });
+        else await add(await bImage(f), f.name);
+      } catch (err) { console.error(err); bad.push(f.name + ": الملف لم يُفتح" + (err && err.name === "PasswordException" ? " (عليه كلمة سر)" : "")); }
+    }
+    kMsg(""); if (cur() !== e) { KP = null; return; }
+    if (!P.pages.length) { KP = null; kMsg("ما قدرتش أقرا الإجابة. " + bad.join("، ") + ".", "err"); return; }
+    if (P.pages.length === 1 && P.pages[0].v == null && nVer(e) === 1) P.pages[0].v = 0;
+    P.bad = bad; kNbox.checked = true; kShow(); kDlg.showModal(); kDlg.scrollTop = 0; P.pages.forEach(kSize);
+  }
+
+  function kVers() { return KP.pages.reduce(function (m, p) { return Math.max(m, p.v == null ? 0 : p.v + 1); }, KP.sheet === KP.exam.sheet ? nVer(KP.exam) : 1); }
+  function kCount() { // the number of questions: up to the last one answered in any version
+    var e = KP.exam, same = KP.sheet === e.sheet, now = same ? e.n : LAYOUTS[KP.sheet].nq, last = 0;
+    KP.pages.forEach(function (p) { p.ans.forEach(function (a, q) { if (a != null || p.status[q] !== "blank") last = Math.max(last, q + 1); }); });
+    if (same) for (var v = 0; v < nVer(e); v++) if (!KP.pages.some(function (p) { return p.v === v; })) keyOf(e, v).slice(0, e.n).forEach(function (k, q) { if (k != null) last = Math.max(last, q + 1); });
+    return { now: now, last: last || now, use: kNbox.checked && last ? last : now };
+  }
+  function kShow() {
+    kBody.innerHTML = "";
+    KP.pages.forEach(function (p) {
+      var s = mk("section", "kpage"), top = mk("div", "row"); p.flags = mk("div", "bflags"); p.pane = mk("div", "kpane"); p.cv = mk("canvas"); p.pane.appendChild(p.cv);
+      if (LAYOUTS[KP.sheet].nver) {
+        var l = mk("label", "kver", "إجابة نموذج"), sel = mk("select"); sel.appendChild(mk("option", "", "اختر")).value = "";
+        for (var v = 0; v < 4; v++) sel.appendChild(mk("option", "", LET[v])).value = v;
+        sel.value = p.v == null ? "" : p.v; sel.addEventListener("change", function () { p.v = this.value === "" ? null : +this.value; kFootUpd(); }); l.appendChild(sel); top.appendChild(l);
+      }
+      top.appendChild(mk("span", "hint knm", p.name));
+      if (KP.pages.length > 1) { var x = mk("button", "danger", "شيل الورقة"); x.type = "button"; x.addEventListener("click", function () { KP.pages.splice(KP.pages.indexOf(p), 1); kShow(); KP.pages.forEach(kSize); }); top.appendChild(x); }
+      s.appendChild(top); if (p.warn) s.appendChild(mk("div", "note", "جودة الصورة منخفضة، فراجع كل الإجابات كويس."));
+      s.appendChild(p.flags); s.appendChild(p.pane); kBody.appendChild(s);
+      kView(p);
+      p.cv.addEventListener("click", function (ev) {
+        var r = p.cv.getBoundingClientRect(), k = p.cv.width / r.width, x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k, hit = null, hd = 1e9;
+        p.bs.forEach(function (b) { var m = p.map(b), d = Math.hypot(m[0] - x, m[1] - y); if (d < hd && d < b.rp * 1.5) { hd = d; hit = b; } });
+        if (hit) { p.ans[hit.q] = p.ans[hit.q] === hit.j ? null : hit.j; if (p.ans[hit.q] == null) p.status[hit.q] = "blank"; kFootUpd(); }
+      });
+    });
+    kFootUpd();
+  }
+  // the answers part of the photo, turned upright
+  function kView(p) {
+    var a = p.bs.filter(function (b) { return b.q === 0; }).sort(function (x, y) { return x.j - y.j; }), z = a[a.length - 1], k = Math.round(Math.atan2(z.y - a[0].y, z.x - a[0].x) / (Math.PI / 2));
+    var c = Math.round(Math.cos(-k * Math.PI / 2)), s = Math.round(Math.sin(-k * Math.PI / 2)), mm = a[0].rp / LAYOUTS[KP.sheet].r;
+    var X = p.bs.map(function (b) { return c * b.x - s * b.y; }), Y = p.bs.map(function (b) { return s * b.x + c * b.y; });
+    var x0 = Math.min.apply(0, X) - 13 * mm, y0 = Math.min.apply(0, Y) - 10 * mm;
+    p.w = Math.round(Math.max.apply(0, X) + 7 * mm - x0); p.h = Math.round(Math.max.apply(0, Y) + 7 * mm - y0); p.t = [c, s, -s, c, -x0, -y0];
+    p.map = function (b) { return [c * b.x - s * b.y - x0, s * b.x + c * b.y - y0]; };
+  }
+  function kSize(p) { p.cv.style.width = Math.round(Math.max(p.pane.clientWidth, p.w * 10 / p.bs[0].rp)) + "px"; } // circles stay big enough for a finger
+  function kDraw(p, n) {
+    var cs = getComputedStyle(document.documentElement), ctx, lw = Math.max(2, p.w / 400); p.cv.width = p.w; p.cv.height = p.h; ctx = p.cv.getContext("2d");
+    ctx.setTransform.apply(ctx, p.t); ctx.drawImage(p.img, 0, 0); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    p.bs.forEach(function (b) {
+      if (b.q >= n) return; var m = p.map(b), a = p.ans[b.q], g = cs.getPropertyValue("--good").trim();
+      if (a == null) ring(ctx, m[0], m[1], b.rp * 1.05, cs.getPropertyValue("--warn").trim(), lw); else if (a === b.j) ring(ctx, m[0], m[1], b.rp * 1.05, g, lw * 1.4, g);
+    });
+  }
+  function kFootUpd() {
+    var e = KP.exam, c = kCount(), n = c.use, seen = {}, stop = "", notes = [], open = 0, over = false;
+    KP.pages.forEach(function (p) {
+      kDraw(p, n); p.flags.innerHTML = ""; var miss = 0;
+      for (var q = 0; q < n; q++) if (p.ans[q] == null) { open++; if (++miss <= 8) (function (q) {
+        var b = mk("button", "", "سؤال " + (q + 1) + ": " + (STAT[p.status[q]] || "فارغ")); b.type = "button";
+        b.addEventListener("click", function () { var o = p.map(p.bs.filter(function (x) { return x.q === q; })[0]), z = p.cv.offsetWidth / p.w; p.pane.scrollLeft = o[0] * z - 40; kDlg.scrollTop += p.cv.getBoundingClientRect().top + o[1] * z - (kDlg.getBoundingClientRect().top + kFoot.getBoundingClientRect().top) / 2; }); p.flags.appendChild(b);
+      })(q); }
+      if (miss > 8) p.flags.appendChild(mk("span", "hint", "و" + (miss - 8) + " كمان"));
+      if (p.v == null) stop = "اختر النموذج لكل ورقة."; else if (seen[p.v]) stop = stop || (LAYOUTS[KP.sheet].nver ? "فيه ورقتين لنموذج " + LET[p.v] + ". غيّر النموذج أو شيل واحدة." : "النوع ده له إجابة واحدة. شيل الورقة الزيادة."); else seen[p.v] = 1;
+      if (p.v != null && KP.sheet === e.sheet && p.v < nVer(e) && keyed(e, p.v)) over = true;
+    });
+    if (KP.bad.length) notes.push("اتساب: " + KP.bad.join("، ") + ".");
+    if (KP.sheet !== e.sheet) notes.push("نوع ورقة الامتحان هيبقى «" + sheetName(KP.sheet) + "».");
+    if (kVers() > (KP.sheet === e.sheet ? nVer(e) : 1)) notes.push("عدد نماذج الامتحان هيبقى " + kVers() + ".");
+    if (over) notes.push("الإجابة دي هتحل محل المحفوظة" + (B.items.length ? "، ودرجات الورق المصحح هتتحسب من جديد" : "") + ".");
+    if (open) notes.push((open === 1 ? "سؤال واحد" : open === 2 ? "سؤالين" : open + " سؤال") + " من غير إجابة. لو اعتمدت كده مش هيتحسبوا في الدرجة.");
+    kNote.innerHTML = ""; if (stop || notes.length) kNote.appendChild(mk("div", "note" + (stop ? " err" : ""), stop || notes.join(" ")));
+    kN.hidden = c.last === c.now; kNt.textContent = "خلي عدد الأسئلة " + c.last + " بدل " + c.now + "، لأن آخر سؤال متعلّم هو " + c.last;
+    kOk.disabled = !!stop;
+  }
+  kOk.addEventListener("click", function () {
+    var P = KP, e = P.exam, n = kCount().use, vs = kVers(), nq = LAYOUTS[P.sheet].nq; if (cur() !== e) { kDlg.close(); return; }
+    e.sheet = P.sheet; e.n = n; if (LAYOUTS[P.sheet].nver) e.vers = vs;
+    P.pages.forEach(function (p) { var K = keyOf(e, p.v); for (var q = 0; q < MAXQ; q++) K[q] = q < n && q < nq ? p.ans[q] : null; });
+    eVer = P.pages[0].v; var names = P.pages.map(function (p) { return LET[p.v]; }).sort(), left = noKey(e);
+    kDlg.close(); save(); clearResult(); renderExam(); bKeyFold();
+    kMsg("اتحفظت الإجابة النموذجية" + (vs > 1 ? " لنموذج " + names.join(" و ") : "") + " (" + n + " سؤال)." + (left.length ? " فاضل إجابة نموذج " + left.join(" و ") + "." : ""), left.length ? "" : "done");
+  });
+  window.addEventListener("resize", function () { if (KP && kDlg.open) KP.pages.forEach(kSize); });
 
 
   load(); renderExam();
