@@ -1273,7 +1273,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     all = all.filter(function (p) { return known[p.exam]; });
     for (var i = 0; i < all.length; i++) { var g = await dbImage(all[i].id); sizes.push(g ? g.size : 0); if (g) parts.push(g); }
     var js = new TextEncoder().encode(JSON.stringify({ exams: store.exams, papers: all, sizes: sizes })), d = new Date(), z = function (n) { return ("0" + n).slice(-2); };
-    saveBlob(new Blob([MAGIC, ("000000000" + js.length).slice(-10), js].concat(parts), { type: "application/octet-stream" }), "Bubble_Backup_" + d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "_" + z(d.getHours()) + z(d.getMinutes()) + ".bubble");
+    saveBlob(new Blob([MAGIC, ("000000000" + js.length).slice(-10), js].concat(parts), { type: "application/octet-stream" }), "Bubble_Backup_" + fName(cur()) + (store.exams.length > 1 ? "_و" + (store.exams.length - 1) + "_كمان" : "") + "_" + fDate(d) + "_" + z(d.getHours()) + z(d.getMinutes()) + ".bubble");
     bkMsg("تم تنزيل النسخة. عدد الامتحانات: " + store.exams.length + "، وعدد الورق: " + all.length + ". احتفظ بالملف في مكان آمن، لأن فيه أرقام الطلاب وصور ورقهم.", "done");
   }
   function bkBad(t) { var e = new Error(t); e.show = true; return e; }
@@ -1710,9 +1710,10 @@ if (typeof module !== "undefined") module.exports = OMR;
       ["xl/worksheets/sheet2.xml", sheetXml([16].concat(vc.length ? 9 : [], 9, e.key.slice(0, e.n).map(function () { return 5.5; }), [40, 48]), all, 0)]
     ]);
   }
+  function fName(e) { return (e.name || "exam").replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").trim().replace(/\s+/g, "_").slice(0, 80) || "exam"; } // the exam name, safe for a file name
+  function fDate(d) { var z = function (n) { return ("0" + n).slice(-2); }; return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()); }
   function bExport() {
-    var name = (B.exam.name || "exam").replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ").trim().replace(/\s+/g, "_") || "exam";
-    saveBlob(new Blob([bWorkbook()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Results_" + name + ".xlsx");
+    saveBlob(new Blob([bWorkbook()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Results_" + fName(B.exam) + "_" + fDate(new Date()) + ".xlsx");
     $("bAsk").hidden = true; bMsg("تم تنزيل ملف Excel.", "done");
   }
   $("bXlsx").addEventListener("click", function () {
@@ -1917,7 +1918,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (ch.length === 1) out.push("سؤال " + (ch[0] + 1) + ": " + (b.ans[ch[0]] == null ? "من غير إجابة" : LET[b.ans[ch[0]]])); else if (ch.length) out.push("اتعدلت " + ch.length + " إجابات");
     if (a.id.join() !== b.id.join()) out.push("رقم الطالب: " + bId(it));
     if (a.ver !== b.ver) out.push("النموذج: " + (b.ver == null ? "؟" : LET[b.ver]));
-    if (b.ok && !a.ok) out.push("اتعتمدت");
+    if (b.ok && !a.ok) out.push("اعتمدت");
     return out.length ? "ورقة " + (B.items.indexOf(it) + 1) + "، " + out.join("، ") : "";
   }
   (function () {
