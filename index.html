@@ -51,6 +51,12 @@ input:focus-visible, select:focus-visible, button:focus-visible, .btn:focus-with
 button, .btn { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 9px 14px; min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 button.danger { color: var(--bad); }
+button.new { background: var(--good); border-color: var(--good); color: #fff; font-weight: 700; padding-inline: 20px; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); } button.new:hover { filter: brightness(1.1); }
+@media (prefers-color-scheme: dark) { button.new { color: #0b1226; } }
+.ehead { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); } .ehead h2 { margin: 0; font-size: 1.15rem; }
+[aria-labelledby="h-exam"] .row { align-items: flex-end; } [aria-labelledby="h-exam"] :is(select, input[type=text], input[type=number]) { height: 44px; padding-block: 0; } [aria-labelledby="h-exam"] .row > button { height: 44px; }
+.pick select, .pick input { font-weight: 600; font-size: 1.05rem; }
+@media (max-width: 639px) { .pick label.f { flex-basis: 100%; } .pick > button { flex: 1 1 0; } }
 .big { min-height: 54px; font-size: 1.1rem; flex: 1 1 160px; }
 .btn input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .btn { position: relative; }
@@ -186,22 +192,18 @@ button:disabled { opacity: .5; cursor: default; }
   </header>
 
   <section class="card" aria-labelledby="h-exam">
-    <h2 id="h-exam">الامتحان والإجابة النموذجية</h2>
-    <div class="row">
-      <label class="f" for="examSel">الامتحان المحفوظ
+    <div class="ehead"><h2 id="h-exam">الامتحان</h2><button id="newExam" type="button" class="new">+ امتحان جديد</button></div>
+    <div class="row pick">
+      <label class="f" for="examSel"><span id="examL">اختر الامتحان</span>
         <select id="examSel"></select>
+        <input id="examName" type="text" autocomplete="off" aria-label="اسم الامتحان" hidden>
       </label>
-      <button id="newExam" type="button">امتحان جديد</button>
+      <button id="examEdit" type="button">تغيير الاسم</button>
       <button id="delExam" type="button" class="danger">حذف</button>
     </div>
     <div class="row" style="margin-top:10px">
       <label class="f" for="sheetSel">نوع الورقة
         <select id="sheetSel"></select>
-      </label>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <label class="f" for="examName">اسم الامتحان
-        <input id="examName" type="text" autocomplete="off">
       </label>
       <label class="f" for="nq" style="flex:0 1 110px">عدد الأسئلة
         <input id="nq" type="number" min="1" max="45" inputmode="numeric">
@@ -929,7 +931,15 @@ if (typeof module !== "undefined") module.exports = OMR;
   function quickError(t) { $("quickErr").textContent = t; $("quickErr").hidden = !t; }
 
   $("examSel").addEventListener("change", function () { store.cur = this.value; eVer = 0; save(); clearResult(); renderExam(); });
-  $("newExam").addEventListener("click", function () { addExam("امتحان " + (store.exams.length + 1)); save(); clearResult(); renderExam(); $("examName").focus(); });
+  $("newExam").addEventListener("click", function () { addExam("امتحان " + (store.exams.length + 1)); save(); clearResult(); renderExam(); nameEdit(true); });
+  // the name is typed in the place of the exam list, so it is not on the page twice
+  function nameEdit(on) {
+    $("examName").hidden = !on; $("examSel").hidden = on; $("examL").textContent = on ? "اسم الامتحان" : "اختر الامتحان";
+    if (on) { $("examName").focus(); $("examName").select(); }
+  }
+  $("examEdit").addEventListener("click", function () { nameEdit(true); });
+  $("examName").addEventListener("blur", function () { nameEdit(false); });
+  $("examName").addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === "Escape") { ev.preventDefault(); $("examEdit").focus(); } });
   var delArmed = null;
   $("delExam").addEventListener("click", function () {
     var b = this;
@@ -1260,7 +1270,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (B.open || B.want) clearResult();
     var turn = B.turn = (B.turn || 0) + 1; bKeyFold();
     zoom = 0; B.exam = e; B.items = []; B.last = null; $("bFind").value = ""; $("bOnly").checked = false; BSHEET = e.sheet;
-    B.loading = dbPapers(e.id).then(function (a) { if (B.turn !== turn || B.busy) return; B.items = a; BSHEET = a.length ? a[0].sheet : e.sheet; bRender(); bAuto(); B.shown = true; }, dbFailed);
+    B.loading = dbPapers(e.id).then(function (a) { if (B.turn !== turn || B.busy) return; B.items = a; BSHEET = a.length ? a[0].sheet : e.sheet; if (B.keep) { B.last = a.filter(function (x) { return x.id === B.keep; })[0] || null; B.keep = null; } bRender(); bAuto(); B.shown = true; }, dbFailed);
     return B.loading;
   }
 
@@ -1911,7 +1921,7 @@ if (typeof module !== "undefined") module.exports = OMR;
   })();
 
   // --- papers ---
-  var nSeen = new WeakMap();
+  var nSeen = new WeakMap(), nDirty = new WeakSet(); // nDirty: the last save of the paper failed
   function nPaper(it) { return { ans: it.finalAns.slice(), man: it.manual.slice(), id: it.idVal.slice(), ver: it.verVal[0], ok: it.approved }; }
   function nDiff(a, b, it) {
     var out = [], q, ch = []; for (q = 0; q < b.ans.length; q++) if (a.ans[q] !== b.ans[q] || a.man[q] !== b.man[q]) ch.push(q);
@@ -1926,12 +1936,43 @@ if (typeof module !== "undefined") module.exports = OMR;
     bRender = function () { B.items.forEach(function (it) { if (!nSeen.has(it)) nSeen.set(it, nPaper(it)); }); br(); }; // as it was before any change
     bSave = function (it) {
       var was = nSeen.get(it), now = nPaper(it), t = was ? nDiff(was, now, it) : ""; nSeen.set(it, now);
-      return bs(it).then(function (ok) { if (!ok) toast(N_FAIL, true); else if (t) toast(t); return ok; });
+      if (was && !it.img && !nDirty.has(it) && JSON.stringify(was) === JSON.stringify(now)) return Promise.resolve(true); // only opened: nothing to write
+      return bs(it).then(function (ok) { if (!ok) { nDirty.add(it); toast(N_FAIL, true); } else { nDirty.delete(it); tPapersChanged(); if (t) toast(t); } return ok; });
     };
-    bForget = function (ids) { return bf(ids).then(function (ok) { if (!ok) toast(N_FAIL, true); else if (ids.length) toast(ids.length === 1 ? "اتحذفت ورقة واحدة" : "اتمسح " + ids.length + " ورقة"); return ok; }); };
+    bForget = function (ids) { return bf(ids).then(function (ok) { if (!ok) toast(N_FAIL, true); else if (ids.length) tPapersChanged(); if (ok && ids.length) toast(ids.length === 1 ? "اتحذفت ورقة واحدة" : "اتمسح " + ids.length + " ورقة"); return ok; }); };
     function first(t) { return t.split(/\.(?:\s|$)/)[0]; }
     bMsg = function (t, cls) { bm(t, cls); if (t && cls === "done") toast(first(t)); };
     bkMsg = function (t, cls) { bk(t, cls); if (t && cls === "done") toast(first(t)); };
+  })();
+
+  // ===== The page open in more than one tab: every tab takes over what another one saved, so an old tab never writes over newer work =====
+  var tRaw = null, tRev = null, T_REV = "omr_papers_rev"; // what this tab knows: the saved exams, and the mark that changes whenever papers change
+  function tGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function tPapersChanged() { try { localStorage.setItem(T_REV, tRev = uid()); } catch (e) {} }
+  function tSync() {
+    var raw = tGet(KEY), rev = tGet(T_REV), o = null, changed = false;
+    if (raw && raw !== tRaw) {
+      try { o = JSON.parse(raw); } catch (e) {}
+      if (o && o.exams && o.exams.length) {
+        tRaw = raw; changed = true;
+        store.exams = o.exams.map(function (x) { // the exam objects are kept, because the open list points at them
+          var mine = store.exams.filter(function (e) { return e.id === x.id; })[0]; if (!mine) return x;
+          Object.keys(mine).forEach(function (k) { delete mine[k]; }); return Object.assign(mine, x);
+        });
+        if (!cur()) store.cur = o.exams.some(function (x) { return x.id === o.cur; }) ? o.cur : o.exams[0].id; // otherwise this tab stays on its own exam
+        nLast = nSnap();
+      }
+    }
+    if (rev !== tRev && !B.busy) { tRev = rev; changed = true; B.keep = (B.open || B.last || {}).id; B.exam = null; } // renderExam loads the papers again
+    if (changed) { renderExam(); toast("الصفحة اتحدثت بآخر تعديل من تبويب تاني"); }
+  }
+  (function () {
+    var sv = save, re = renderExam, first = true, timer = null;
+    renderExam = function () { if (first) { first = false; tRaw = tGet(KEY); tRev = tGet(T_REV); } re(); };
+    save = function () { var ok = sv(); tRaw = tGet(KEY); return ok; };
+    window.addEventListener("focus", tSync);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) tSync(); });
+    window.addEventListener("storage", function () { clearTimeout(timer); timer = setTimeout(function () { if (!document.hidden) tSync(); }, 400); });
   })();
 
 
