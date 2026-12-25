@@ -1561,14 +1561,23 @@ if (typeof module !== "undefined") module.exports = OMR;
     return pdfReady;
   }
   function bIsPdf(f) { return f.type === "application/pdf" || /\.pdf$/i.test(f.name); }
+  // A tap with the pen tool of a PDF program is stored as a line of no length with round ends. PDF programs show it as a dot,
+  // but a browser canvas draws nothing for it, so such lines get a tiny length.
+  function bDots(ctx) {
+    var x = null, y = null, mv = ctx.moveTo, ln = ctx.lineTo, bz = ctx.bezierCurveTo;
+    ctx.moveTo = function (a, b) { x = a; y = b; mv.call(ctx, a, b); };
+    ctx.lineTo = function (a, b) { ln.call(ctx, a === x && b === y ? a + 0.02 : a, b); x = a; y = b; };
+    ctx.bezierCurveTo = function (a, b, c, d, e, f) { bz.call(ctx, a, b, c, d, a === x && c === x && e === x && b === y && d === y && f === y ? e + 0.02 : e, f); x = e; y = f; };
+    return ctx;
+  }
   // calls each(page number, number of pages, draw) for every page until it returns false; draw() gives the page as a canvas
   async function bPdf(f, each) {
     var lib = await pdfLib(), task = lib.getDocument({ data: await f.arrayBuffer(), isEvalSupported: false }), doc = await task.promise;
     async function draw(p) {
       var page = await doc.getPage(p), v = page.getViewport({ scale: 1 }); v = page.getViewport({ scale: 2000 / Math.max(v.width, v.height) });
       var c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height);
-      await page.render({ canvasContext: c.getContext("2d", { willReadFrequently: true }), viewport: v, intent: "print" }).promise; // "print" does not wait for screen frames, so reading goes on when the tab is in the background
-      page.cleanup(); return c;
+      await page.render({ canvasContext: bDots(c.getContext("2d", { willReadFrequently: true })), viewport: v, intent: "print" }).promise; // "print" does not wait for screen frames, so reading goes on when the tab is in the background
+      page.cleanup(); ["moveTo", "lineTo", "bezierCurveTo"].forEach(function (k) { delete c.getContext("2d")[k]; }); return c;
     }
     try { for (var p = 1; p <= doc.numPages; p++) if (await each(p, doc.numPages, draw.bind(null, p)) === false) break; }
     finally { await task.destroy(); }
