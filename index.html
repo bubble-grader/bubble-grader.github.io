@@ -11,7 +11,17 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="مصحح">
 <meta name="theme-color" content="#183e78">
-<script>try { if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) navigator.serviceWorker.register("sw.js"); } catch (e) {}</script>
+<script>try { if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) (function () {
+  var sw = navigator.serviceWorker, had = !!sw.controller; // the page opens from the saved copy, so say when a newer one has been downloaded
+  sw.register("sw.js", { updateViaCache: "none" }).then(function (r) { document.addEventListener("visibilitychange", function () { if (!document.hidden) r.update().catch(function () {}); }); }).catch(function () {});
+  sw.addEventListener("controllerchange", function () {
+    if (!had) { had = true; return; } if (document.getElementById("newVer")) return;
+    var d = document.createElement("div"), b = document.createElement("button"); d.id = "newVer"; d.setAttribute("role", "status");
+    d.style.cssText = "position:fixed;top:12px;left:12px;z-index:60;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;background:#183e78;color:#fff;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.3)";
+    d.textContent = "نزلت نسخة جديدة من الموقع"; b.type = "button"; b.textContent = "تحديث"; b.style.cssText = "background:#fff;color:#183e78;border:0;font-weight:700"; b.onclick = function () { location.reload(); };
+    d.appendChild(b); (document.body || document.documentElement).appendChild(d);
+  });
+})(); } catch (e) {}</script>
 <title>مصحح الإجابات</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="أداة تصحيح ورقة إجابات بالدواير (bubble sheet / OMR) من صورة الموبايل. تحفظ إجابات نموذجية لعدة امتحانات، تقرأ ورقة بـ 15 أو 21 أو 30 أو 45 سؤال و4 اختيارات A–D، وتعرض الدرجة مع معاينة على الصورة وتعديل يدوي. واجهة عربية للموبايل.">
@@ -323,6 +333,7 @@ button:disabled { opacity: .5; cursor: default; }
     </div>
     <div id="bkMsg" role="status" style="margin-top:10px"></div>
   </section>
+<p class="hint" id="ver" style="text-align:center">نسخة 19</p>
 </main>
 
 <script>
