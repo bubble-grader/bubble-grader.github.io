@@ -636,9 +636,8 @@ var OMR = (function () {
     if (mids.length && seen < 2) return { ok: false, error: "marks" };
     function toPx(x, y) {
       var p = applyH(H, x, y);
-      if (!mids.length) return p;
       var u = 2 * x / layout.W - 1, v = 2 * y / layout.H - 1;
-      [(1 - u * u) * (1 - v) / 2, (1 + u) * (1 - v * v) / 2, (1 - u * u) * (1 + v) / 2, (1 - u) * (1 - v * v) / 2].forEach(function (k, i) {
+      if (mids.length) [(1 - u * u) * (1 - v) / 2, (1 + u) * (1 - v * v) / 2, (1 - u * u) * (1 + v) / 2, (1 - u) * (1 - v * v) / 2].forEach(function (k, i) {
         if (mids[i]) { p[0] += k * mids[i][0]; p[1] += k * mids[i][1]; }
       });
       fits.forEach(function (f) { var c = cubic(u, v); for (var i = 0; i < 10; i++) { p[0] += c[i] * f[0][i]; p[1] += c[i] * f[1][i]; } });
@@ -648,7 +647,7 @@ var OMR = (function () {
     // Then line the grid up with the printed circles themselves: find how far each one is from where it is expected,
     // and fit one smooth movement through all of them, so a few heavily marked or hidden circles cannot pull it away.
     var fits = [];
-    if (mids.length) [[1.8, 0.3], [0.75, 0.15]].forEach(function (pass) {
+    [[1.8, 0.3], [0.75, 0.15]].forEach(function (pass) { // on every sheet: a curved page moves the circles even when the corner marks are right
       var found = [];
       layout.bubbles.forEach(function (b) {
         var x = b[2], y = b[3], c = toPx(x, y), ex = toPx(x + 1, y), ey = toPx(x, y + 1), ax = ex[0] - c[0], ay = ex[1] - c[1], bx = ey[0] - c[0], by = ey[1] - c[1];
