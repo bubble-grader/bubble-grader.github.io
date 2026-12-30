@@ -336,7 +336,7 @@ button:disabled { opacity: .5; cursor: default; }
     </div>
     <div id="bkMsg" role="status" style="margin-top:10px"></div>
   </section>
-<p class="hint" id="ver" style="text-align:center">نسخة 22</p>
+<p class="hint" id="ver" style="text-align:center">نسخة 23</p>
 </main>
 
 <script>
@@ -904,6 +904,11 @@ if (typeof module !== "undefined") module.exports = OMR;
   function keyed(e, v) { return keyOf(e, v).slice(0, e.n).filter(function (k) { return k != null; }).length; }
   function noKey(e) { var out = []; for (var v = 0; v < nVer(e); v++) if (!keyed(e, v)) out.push(LET[v]); return out; } // versions without any answers
   function noKeyMsg(e) { return nVer(e) === 1 ? "أدخل الإجابة النموذجية أولًا." : "أدخل الإجابة النموذجية أولًا لنموذج " + noKey(e).join(" و ") + "."; }
+  function counts(e, val, q) { // a question without a key answer is not in the score, so it never needs review
+    var v = verOf(e, val); if (v != null) return keyOf(e, v)[q] != null;
+    for (v = 0; v < nVer(e); v++) if (keyOf(e, v)[q] != null) return true;
+    return false;
+  }
   function verOf(e, val) { return nVer(e) === 1 ? 0 : (val != null && val < nVer(e) ? val : null); } // version to grade with; null = not known
   // Student IDs shorter than the 9 columns of the sheet: written from the left, the last columns stay empty.
   function idLen(e) { var n = LAYOUTS[e.sheet].nid || 0; return Math.min(n, e.idn || n); }
@@ -1156,7 +1161,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (v !== "" && t.nextElementSibling) t.nextElementSibling.focus();
   });
 
-  function pending(q) { return det.answers[q].status !== "ok" && !manual[q]; }
+  function pending(q) { return det.answers[q].status !== "ok" && !manual[q] && counts(cur(), verVal[0], q); }
   var STAT = { blank: "فارغ", multiple: "أكثر من إجابة", unsure: "غير واضح" };
 
   function renderResult() {
@@ -1469,7 +1474,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     else if (dups[bId(it)] > 1) out.push("رقم الطالب مكرر");
     if (bVer(it) == null) out.push("النموذج غير واضح");
     if (!it.approved) {
-      for (var q = 0; q < B.exam.n; q++) if (it.det.answers[q].status !== "ok" && !it.manual[q]) c++;
+      for (var q = 0; q < B.exam.n; q++) if (it.det.answers[q].status !== "ok" && !it.manual[q] && counts(B.exam, it.verVal[0], q)) c++;
       if (c) out.push(c === 1 ? "سؤال يحتاج مراجعة" : c === 2 ? "سؤالان يحتاجان مراجعة" : c + " أسئلة تحتاج مراجعة");
       if (it.det.warn) out.push("جودة الصورة منخفضة");
     }
