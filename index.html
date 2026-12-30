@@ -336,7 +336,7 @@ button:disabled { opacity: .5; cursor: default; }
     </div>
     <div id="bkMsg" role="status" style="margin-top:10px"></div>
   </section>
-<p class="hint" id="ver" style="text-align:center">نسخة 20</p>
+<p class="hint" id="ver" style="text-align:center">نسخة 22</p>
 </main>
 
 <script>
@@ -684,6 +684,14 @@ var OMR = (function () {
     var g = toGray(img);
     return { g: g, w: img.width, h: img.height, cands: findCandidates(g, img.width, img.height) };
   }
+  // second try: the squares are looked for in a softened picture, which closes tiny white dots inside them; the circles are still read from the real one
+  function soften(prep) { return { g: prep.g, w: prep.w, h: prep.h, cands: findCandidates(blur(blur(prep.g, prep.w, prep.h, 2), prep.w, prep.h, 2), prep.w, prep.h) }; }
+  function blur(g, w, h, r) {
+    var t = new Float32Array(w * h), o = new Float32Array(w * h), n = 2 * r + 1, x, y, s, i;
+    for (y = 0; y < h; y++) { s = 0; for (i = -r; i <= r; i++) s += g[y * w + Math.max(0, Math.min(w - 1, i))]; for (x = 0; x < w; x++) { t[y * w + x] = s / n; s += g[y * w + Math.min(w - 1, x + r + 1)] - g[y * w + Math.max(0, x - r)]; } }
+    for (x = 0; x < w; x++) { s = 0; for (i = -r; i <= r; i++) s += t[Math.max(0, Math.min(h - 1, i)) * w + x]; for (y = 0; y < h; y++) { o[y * w + x] = s / n; s += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x]; } }
+    return o;
+  }
 
   function median(a) { a = a.slice().sort(function (x, y) { return x - y; }); return a.length ? a[a.length >> 1] : 0; }
 
@@ -868,7 +876,7 @@ var OMR = (function () {
     return { ok: true, H: H, corners: dst, answers: answers.slice(0, nq), idDigits: answers.slice(nq, nq + nid), version: layout.nver ? answers[nq + nid] : null, bubbles: bubbles, black: black, base: base, thr: thr, thrT: thrT, baseT: baseT, warn: thr > 0.085 || seen < mids.length, align: align };
   }
 
-  return { analyze: analyze, prepare: prepare, applyH: applyH, _dbg: { toGray: toGray, findCandidates: findCandidates, pickMarks: pickMarks, solveHomography: solveHomography, localJ: localJ } };
+  return { analyze: analyze, prepare: prepare, soften: soften, applyH: applyH, _dbg: { toGray: toGray, findCandidates: findCandidates, pickMarks: pickMarks, solveHomography: solveHomography, localJ: localJ } };
 })();
 if (typeof module !== "undefined") module.exports = OMR;
 
@@ -1028,7 +1036,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     var e = cur(); e.sheet = this.value; e.n = maxN(e); save(); clearResult(); renderExam();
   });
   $("nVer").addEventListener("change", function () { cur().vers = +this.value; save(); clearResult(); renderExam(); });
-  $("idN").addEventListener("change", function () { cur().idn = +this.value; save(); clearResult(); renderExam(); });
+  $("idN").addEventListener("change", function () { cur().idn = +this.value; delete cur().idAuto; save(); clearResult(); renderExam(); });
   $("eVer").addEventListener("change", function () { eVer = +this.value; renderExam(); });
   $("applyQuick").addEventListener("click", function () {
     var e = cur(), p = parseQuick($("quick").value, maxN(e));
@@ -1049,16 +1057,43 @@ if (typeof module !== "undefined") module.exports = OMR;
   function showMsg(t, cls) { var m = $("msg"); m.innerHTML = ""; if (t) { var d = mk("div", "note " + (cls || ""), t); m.appendChild(d); } }
   function clearResult() { det = null; $("res").hidden = true; showMsg(""); }
 
-  function toCanvas(img) { // at most 2000 px on the long side
-    var s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
-    c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+  // Makes the picture at most 2000 dots high or wide. The dots are averaged here and not by the browser: some computers just skip dots,
+  // and then the black squares of a black and white scan, which are full of tiny white dots, are no longer seen as squares.
+  function toCanvas(img) {
+    var W = img.naturalWidth, H = img.naturalHeight, big = Math.max(W, H), k = Math.min(1, 4000 / big), c = document.createElement("canvas"); // very large photos are first brought to 4000, to spare the memory of phones
+    c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
     var ctx = c.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingQuality = "high"; ctx.drawImage(img.el || img, 0, 0, c.width, c.height);
-    return c;
+    return Math.max(c.width, c.height) > 2000 ? shrink(c, 2000) : c;
+  }
+  function shrink(c, max) {
+    var w = c.width, h = c.height, s = max / Math.max(w, h), W = Math.max(1, Math.round(w * s)), H = Math.max(1, Math.round(h * s));
+    var a = c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data, row = new Float32Array(W * 3), o = document.createElement("canvas"), x, y, i;
+    function parts(n, N) { // which output dots an input dot belongs to, and how much of it goes to the first one
+      var to = new Int32Array(n), f = new Float32Array(n), r = N / n; for (var i = 0; i < n; i++) { var p = i * r, q = p + r, t = Math.min(N - 1, Math.floor(p)); to[i] = t; f[i] = t + 1 >= N ? 1 : Math.min(1, (t + 1 - p) / (q - p)); } return [to, f];
+    }
+    var px = parts(w, W), py = parts(h, H), acc = new Float32Array(W * H * 3), area = W * H / (w * h);
+    for (y = 0; y < h; y++) {
+      row.fill(0);
+      for (x = 0, i = y * w * 4; x < w; x++, i += 4) {
+        var t = px[0][x] * 3, f = px[1][x], g = 1 - f; row[t] += a[i] * f; row[t + 1] += a[i + 1] * f; row[t + 2] += a[i + 2] * f;
+        if (g > 0) { row[t + 3] += a[i] * g; row[t + 4] += a[i + 1] * g; row[t + 5] += a[i + 2] * g; }
+      }
+      var ty = py[0][y] * W * 3, fy = py[1][y] * area, gy = (1 - py[1][y]) * area, n = W * 3;
+      for (x = 0; x < n; x++) acc[ty + x] += row[x] * fy; if (gy > 0) for (x = 0, ty += n; x < n; x++) acc[ty + x] += row[x] * gy;
+    }
+    o.width = W; o.height = H; var ox = o.getContext("2d", { willReadFrequently: true }), im = ox.createImageData(W, H), d = im.data;
+    for (i = 0, x = 0; i < d.length; i += 4, x += 3) { d[i] = acc[x] + 0.5; d[i + 1] = acc[x + 1] + 0.5; d[i + 2] = acc[x + 2] + 0.5; d[i + 3] = 255; }
+    ox.putImageData(im, 0, 0); c.width = c.height = 0; return o;
   }
   // Reads one sheet of type sel. "other" is set when the photo fits another sheet type clearly better.
   function readCanvas(c, sel) {
     var d = c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height), im = { data: d.data, width: c.width, height: c.height };
-    var prep = OMR.prepare(im), res = OMR.analyze(im, LAYOUTS[sel], { prep: prep }), other = null;
+    var prep = OMR.prepare(im), out = readPrep(im, prep, sel);
+    if (out.res.ok || out.other || out.res.error !== "marks") return out;
+    var again = readPrep(im, OMR.soften(prep), sel); return again.res.ok || again.other ? again : out;
+  }
+  function readPrep(im, prep, sel) {
+    var res = OMR.analyze(im, LAYOUTS[sel], { prep: prep }), other = null;
     SHEETS.forEach(function (x) {
       if (x[0] === sel) return;
       var r2 = OMR.analyze(im, LAYOUTS[x[0]], { prep: prep });
@@ -1423,12 +1458,14 @@ if (typeof module !== "undefined") module.exports = OMR;
   function bGraded(v) { return keyed(B.exam, v); }
   function bScore(it) { var s = 0, K = keyOf(B.exam, bVer(it)); for (var q = 0; q < B.exam.n; q++) if (K[q] != null && it.finalAns[q] === K[q]) s++; return s; }
   function bUnread(it) { return it.err && !it.approved; }
-  function bId(it) { return it.idVal.slice(0, idShow(cur(), it.idVal)).map(function (v) { return v == null ? "?" : v; }).join(""); }
+  function bId(it) { return it.idVal.slice(0, idShow(cur(), it.idVal)).map(function (v) { return v == null ? "_" : v; }).join(""); } // _ = a digit that is missing
+  function bIdNone(it) { return it.idVal.every(function (v) { return v == null; }); }
+  function bIdMiss(it) { var n = idLen(cur()), m = []; it.idVal.forEach(function (v, i) { if (i < n && v == null) m.push(i + 1); }); return bIdNone(it) ? "رقم الطالب مش متعلّم" : "رقم الطالب ناقص (" + (m.length > 1 ? "الخانات " : "الخانة ") + m.join(" و ") + ")"; }
   function bIdFull(it) { var n = idLen(cur()); return it.idVal.every(function (v, i) { return i < n ? v != null : v == null; }); }
   function bIssues(it, dups) {
     if (bUnread(it)) return [it.err];
     var out = [], c = 0;
-    if (!bIdFull(it)) out.push(idShow(cur(), it.idVal) > idLen(cur()) ? "رقم الطالب فيه خانة زيادة" : "رقم الطالب ناقص");
+    if (!bIdFull(it)) out.push(idShow(cur(), it.idVal) > idLen(cur()) ? "رقم الطالب فيه خانة زيادة" : bIdMiss(it));
     else if (dups[bId(it)] > 1) out.push("رقم الطالب مكرر");
     if (bVer(it) == null) out.push("النموذج غير واضح");
     if (!it.approved) {
@@ -1464,7 +1501,7 @@ if (typeof module !== "undefined") module.exports = OMR;
       body.appendChild(tr);
     });
     if (!body.children.length) { var none = mk("tr"), nd = mk("td", "none", "مفيش ورق مطابق."); nd.colSpan = 4; none.appendChild(nd); body.appendChild(none); }
-    var ed = B.edit && body.querySelector("input.now"); if (ed) { ed.focus({ preventScroll: true }); var qm = ed.value.indexOf("?"); if (B.sel) ed.setSelectionRange(B.sel[0], B.sel[1]); else if (qm >= 0) ed.setSelectionRange(qm, qm + 1); else ed.select(); }
+    var ed = B.edit && body.querySelector("input.now"); if (ed) { ed.focus({ preventScroll: true }); var qm = ed.value.indexOf("_"); if (B.sel) ed.setSelectionRange(B.sel[0], B.sel[1]); else if (qm >= 0) ed.setSelectionRange(qm, qm + 1); else ed.select(); }
     bNavUpd(dups);
     var odd = [0, 0, 0, 0], no = 0; if (!multi && LAYOUTS[BSHEET].nver) B.items.forEach(function (it) { var m = it.verVal[0]; if (m > 0 && !bUnread(it)) { odd[m]++; no++; } }); // marked B, C or D in an exam with one version
     $("bVerNote").hidden = !no; $("bVerNote").textContent = (no === 1 ? "ورقة معلّمة" : no === 2 ? "ورقتين معلّمين" : no + (no < 11 ? " ورقات" : " ورقة") + " معلّمة") + " نموذج " + LET.filter(function (_, m) { return odd[m]; }).join(" أو ") + "، والامتحان نموذج واحد. لو ناسي نموذج زوّده من «عدد نماذج الامتحان»، لو لأ تجاهل التنبيه.";
@@ -1475,12 +1512,12 @@ if (typeof module !== "undefined") module.exports = OMR;
 
   // The ID is edited in the list: a wrong one is already a text box, a good one becomes a box when its number is clicked again.
   function bIdCell(it, un, dups) {
-    var td = mk("td", "num id"), bad = un || !bIdFull(it) || dups[bId(it)] > 1, now = B.edit === it, txt = it.idVal.some(function (v) { return v != null; }) ? bId(it) : "";
+    var td = mk("td", "num id"), bad = un || !bIdFull(it) || dups[bId(it)] > 1, now = B.edit === it, txt = bIdNone(it) ? "" : bId(it);
     if (B.busy || !bad && !now) { var go = mk("button", "", txt || "لم تُقرأ"); go.type = "button"; go.disabled = B.busy; go.title = "اضغط مرة تانية لتعديل الرقم"; if (it === B.open) go.setAttribute("aria-current", "true"); td.appendChild(go); return td; }
     var x = mk("input", (bad ? "bad" : "") + (now ? " now" : "")); x.type = "text"; x.inputMode = "numeric"; x.autocomplete = "off"; x.maxLength = idShow(cur(), it.idVal); x.placeholder = "اكتب الرقم"; x.setAttribute("aria-label", "رقم الطالب، ورقة " + (B.items.indexOf(it) + 1));
     x.value = now && B.editVal != null ? B.editVal : txt;
-    x.addEventListener("focus", function () { if (B.edit !== it) { B.edit = it; B.editVal = B.sel = null; var q = x.value.indexOf("?"); setTimeout(function () { if (document.activeElement === x) { if (q >= 0) x.setSelectionRange(q, q + 1); else x.select(); } }, 0); } });
-    x.addEventListener("input", function () { x.value = x.value.replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); }).replace(/[^0-9?]/g, ""); B.editVal = x.value; B.sel = [x.selectionStart, x.selectionEnd]; });
+    x.addEventListener("focus", function () { if (B.edit !== it) { B.edit = it; B.editVal = B.sel = null; var q = x.value.indexOf("_"); setTimeout(function () { if (document.activeElement === x) { if (q >= 0) x.setSelectionRange(q, q + 1); else x.select(); } }, 0); } });
+    x.addEventListener("input", function () { x.value = x.value.replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); }).replace(/[?\s]/g, "_").replace(/[^0-9_]/g, ""); B.editVal = x.value; B.sel = [x.selectionStart, x.selectionEnd]; });
     x.addEventListener("blur", function () { if (!B.drawing && B.edit === it) bIdDone(it, x.value); });
     x.addEventListener("keydown", function (ev) {
       if (ev.key !== "Enter" && ev.key !== "Escape" && ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
@@ -1492,10 +1529,10 @@ if (typeof module !== "undefined") module.exports = OMR;
   }
   function bIdDone(it, s) { // true when the number was accepted
     var n = idLen(cur()), old = bId(it);
-    if (s === "" ? /^\?+$/.test(old) : s === old) { B.edit = null; bRender(); return true; }
+    if (s === "" ? /^_+$/.test(old) : s === old) { B.edit = null; bRender(); return true; }
     if (s.length !== n) { B.edit = null; bRender(); bMsg("رقم الطالب لازم يكون " + n + " أرقام. كتبت " + s.length + "، فالرقم فضل زي ما كان.", "err"); return false; }
     B.edit = null; bMsg("");
-    for (var i = 0; i < it.idVal.length; i++) it.idVal[i] = i >= n || s[i] === "?" ? null : +s[i];
+    for (var i = 0; i < it.idVal.length; i++) it.idVal[i] = i >= n || s[i] === "_" ? null : +s[i];
     if (B.open === it) { buildId(); renderResult(); } else { bSave(it); bRender(); }
     return true;
   }
@@ -1552,7 +1589,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (!B.open) return;
     var it = B.open, iss = bIssues(it, dups).filter(function (x) { return !/^\d+ أسئلة|^سؤال/.test(x); }), v = bVer(it); // questions to review have their own note below
     bPrev.disabled = !bNear(-1, dups); bNext.disabled = !bNear(1, dups);
-    bTitle.innerHTML = ""; bTitle.appendChild(mk("b", "", bUnread(it) ? "ورقة لم تُقرأ" : bId(it))); bTitle.appendChild(mk("small", "", "ورقة " + (B.items.indexOf(it) + 1) + " من " + B.items.length + (it.approved ? " · معتمدة ✓" : ""))); bTitle.title = it.name;
+    bTitle.innerHTML = ""; bTitle.appendChild(mk("b", "", bUnread(it) ? "ورقة لم تُقرأ" : bIdNone(it) ? "من غير رقم" : "\u2066" + bId(it) + "\u2069")); bTitle.appendChild(mk("small", "", "ورقة " + (B.items.indexOf(it) + 1) + " من " + B.items.length + (it.approved ? " · معتمدة ✓" : ""))); bTitle.title = it.name;
     if (!bUnread(it) && v != null) bTitle.lastChild.insertBefore(mk("span", "wide", bScore(it) + " من " + bGraded(v) + (nVer(B.exam) > 1 ? " · نموذج " + LET[v] : "") + " · "), bTitle.lastChild.firstChild);
     bInfo.hidden = !iss.length; bInfo.textContent = iss.join("، ") + (bUnread(it) ? ". اكتب الإجابات بنفسك من الصورة، أو احذف الورقة." : ".") + (v == null && !bUnread(it) ? " اضغط على دايرة النموذج في الصورة." : "");
     bFlags.innerHTML = "";
@@ -1674,7 +1711,7 @@ if (typeof module !== "undefined") module.exports = OMR;
       await page.render({ canvasContext: bDots(c.getContext("2d", { willReadFrequently: true })), viewport: v, intent: "print" }).promise; // "print" does not wait for screen frames, so reading goes on when the tab is in the background
       page.cleanup(); ["moveTo", "lineTo", "bezierCurveTo"].forEach(function (k) { delete c.getContext("2d")[k]; });
       if (!tif || Math.max(c.width, c.height) <= 2000) return c;
-      var small = toCanvas({ naturalWidth: c.width, naturalHeight: c.height, el: c }); c.width = c.height = 0; return small;
+      return shrink(c, 2000);
     }
     try { for (var p = 1; p <= doc.numPages; p++) if (await each(p, doc.numPages, draw.bind(null, p)) === false) break; }
     finally { await task.destroy(); }
@@ -1690,10 +1727,10 @@ if (typeof module !== "undefined") module.exports = OMR;
   }
   // Exams left at the full 9 columns: when most papers leave the last columns empty, the IDs of this college are shorter.
   function bIdAuto() {
-    var e = B.exam, nid = LAYOUTS[BSHEET].nid, count = {}, all = 0, best = 0; if (e.idn || !bValid()) return 0;
-    B.items.forEach(function (it) { if (it.err) return; var n = nid; while (n && it.idVal[n - 1] == null) n--; if (n) { all++; count[n] = (count[n] || 0) + 1; if (!best || count[n] > count[best]) best = n; } });
-    if (all < 3 || best >= nid || best < 5 || count[best] < all * 0.7) return 0;
-    e.idn = best; save(); $("idN").value = best; return best;
+    var e = B.exam, nid = LAYOUTS[BSHEET].nid, count = {}, all = 0, best = 0; if (e.idn && !e.idAuto || !bValid()) return 0;
+    B.items.forEach(function (it) { if (it.err) return; var n = it.idN; if (n == null) { n = nid; while (n && it.idVal[n - 1] == null) n--; } if (n) { all++; count[n] = (count[n] || 0) + 1; if (!best || count[n] > count[best]) best = n; } });
+    if (!all || best < 5 || count[best] < all * 0.7 || best === idLen(e)) return 0;
+    e.idn = best; e.idAuto = 1; save(); $("idN").value = best; return best;
   }
   function bBlank(err) {
     var a = []; for (var q = 0; q < LAYOUTS[BSHEET].nq; q++) a.push({ status: "blank" });
@@ -1707,7 +1744,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     else if (!r.ok) it = bBlank(r.error === "old" ? "ورقة من تصميم أقدم" : r.error === "quality" ? "الصورة غير واضحة" : "لم أجد المربعات السوداء");
     else it = { err: null, det: bDet(r),
       finalAns: r.answers.map(function (a) { return a.status === "ok" ? a.answer : null; }), manual: r.answers.map(function () { return false; }),
-      verVal: [readVer(r.version)], idVal: r.idDigits.map(function (a) { return a.status === "ok" ? a.answer : null; }) };
+      verVal: [readVer(r.version)], idN: r.idDigits.reduce(function (n, a, i) { return a.status === "blank" ? n : i + 1; }, 0), idVal: r.idDigits.map(function (a) { return a.status === "ok" ? a.answer : null; }) };
     var img = await new Promise(function (res) { c.toBlob(res, "image/jpeg", 0.85); });
     c.width = c.height = 0; // free the pixels now; long PDFs would otherwise fill the memory
     if (store.exams.indexOf(B.exam) < 0) return; // the exam was deleted meanwhile
@@ -1743,7 +1780,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (first && bValid()) { if (WIDE.matches || fresh.length === 1) bOpen(first); else $("bOut").scrollIntoView({ block: "start" }); }
     if (fresh.length && !B.dbFail) toast("اتقرت واتحفظت " + (fresh.length === 1 ? "ورقة واحدة" : fresh.length + " ورقة"));
     if (bad.length) bMsg("ملفات أو صفحات لم تُفتح ولم تدخل القائمة: " + bad.join("، "), "err");
-    else if (idNew) bMsg("أغلب الورق رقم الطالب فيه " + idNew + " أرقام، فاعتبرت الخانات الباقية فاضية. لو ده غلط، غيّر «عدد أرقام رقم الطالب» من كارت الامتحان.");
+    else if (idNew) bMsg("أغلب الورق رقم الطالب فيه " + idNew + " أرقام، فالبرنامج هيمشي على كده. لو ده غلط، غيّر «عدد أرقام رقم الطالب» من كارت الامتحان.");
     else if (B.stop) bMsg("تم الإيقاف. الورق المقروء حتى الآن في القائمة.");
   }
   $("bFiles").addEventListener("change", function () { var fs = Array.from(this.files); this.value = ""; if (fs.length) bRun(fs); });
@@ -1788,7 +1825,7 @@ if (typeof module !== "undefined") module.exports = OMR;
       all.push({ style: 0, cells: key.concat("", "") });
     }
     B.items.forEach(function (it) {
-      var iss = bIssues(it, d).join("، "), un = bUnread(it), id = un ? "" : bId(it), vr = bVer(it), sc = un || vr == null ? "" : bScore(it), st = iss ? 2 : 0;
+      var iss = bIssues(it, d).join("، "), un = bUnread(it), id = un || bIdNone(it) ? "" : bId(it), vr = bVer(it), sc = un || vr == null ? "" : bScore(it), st = iss ? 2 : 0;
       var vcell = vc.length ? [un || vr == null ? "" : LET[vr]] : [], g = vr == null ? "" : bGraded(vr);
       res.push({ style: st, cells: [id].concat(vcell, sc, g, iss ? iss + (un ? ": " + it.name : "") : "") });
       var row = [id].concat(vcell, sc); for (q = 0; q < e.n; q++) row.push(it.finalAns[q] == null ? "" : LET[it.finalAns[q]]);
@@ -2017,7 +2054,7 @@ if (typeof module !== "undefined") module.exports = OMR;
   function nDiff(a, b, it) {
     var out = [], q, ch = []; for (q = 0; q < b.ans.length; q++) if (a.ans[q] !== b.ans[q] || a.man[q] !== b.man[q]) ch.push(q);
     if (ch.length === 1) out.push("سؤال " + (ch[0] + 1) + ": " + (b.ans[ch[0]] == null ? "من غير إجابة" : LET[b.ans[ch[0]]])); else if (ch.length) out.push("اتعدلت " + ch.length + " إجابات");
-    if (a.id.join() !== b.id.join()) out.push("رقم الطالب: " + bId(it));
+    if (a.id.join() !== b.id.join()) out.push("رقم الطالب: \u2066" + bId(it) + "\u2069");
     if (a.ver !== b.ver) out.push("النموذج: " + (b.ver == null ? "؟" : LET[b.ver]));
     if (b.ok && !a.ok) out.push("اعتمدت");
     return out.length ? "ورقة " + (B.items.indexOf(it) + 1) + "، " + out.join("، ") : "";
