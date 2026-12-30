@@ -223,6 +223,9 @@ button:disabled { opacity: .5; cursor: default; }
       <label class="f" for="nVer">عدد نماذج الامتحان
         <select id="nVer"><option value="1">نموذج واحد</option><option value="2">نموذجان A و B</option><option value="3">3 نماذج A و B و C</option><option value="4">4 نماذج A و B و C و D</option></select>
       </label>
+      <label class="f" for="idN" id="idNL">عدد أرقام رقم الطالب
+        <select id="idN"><option value="9">9 أرقام</option><option value="8">8 أرقام</option><option value="7">7 أرقام</option><option value="6">6 أرقام</option><option value="5">5 أرقام</option></select>
+      </label>
       <label class="f" for="eVer" id="eVerL">اكتب الآن إجابات
         <select id="eVer"></select>
       </label>
@@ -258,7 +261,7 @@ button:disabled { opacity: .5; cursor: default; }
   <section class="card" id="batch" aria-labelledby="h-batch">
     <h2 id="h-batch">تصحيح الورق</h2>
     <div class="row">
-      <label class="btn primary big" for="bFiles">اختيار صور أو PDF<input id="bFiles" type="file" accept="image/*,application/pdf,.pdf" multiple></label>
+      <label class="btn primary big" for="bFiles">اختيار صور أو PDF أو TIFF<input id="bFiles" type="file" accept="image/*,application/pdf,.pdf,.tif,.tiff" multiple></label>
       <label class="btn big bcam" for="bCam">تصوير ورقة<input id="bCam" type="file" accept="image/*" capture="environment"></label>
     </div>
     <div id="bMsg" role="status" style="margin-top:10px"></div>
@@ -333,10 +336,66 @@ button:disabled { opacity: .5; cursor: default; }
     </div>
     <div id="bkMsg" role="status" style="margin-top:10px"></div>
   </section>
-<p class="hint" id="ver" style="text-align:center">نسخة 19</p>
+<p class="hint" id="ver" style="text-align:center">نسخة 20</p>
 </main>
 
 <script>
+// TIFF files from scanners (many pages in one file). Browsers cannot open them, but PDF uses the same picture formats,
+// so the pages are wrapped in a PDF as they are and pdf.js draws them. One picture dot is one PDF unit.
+function tiffToPdf(buf) {
+  var u8 = new Uint8Array(buf), dv = new DataView(buf), le = u8[0] === 0x49, out = [], size = 0, offs = [0], kids = [], te = new TextEncoder();
+  if (!(u8[0] === u8[1] && (le || u8[0] === 0x4d)) || dv.getUint16(2, le) !== 42) throw new Error("not a TIFF");
+  function put(x) { if (typeof x === "string") x = te.encode(x); out.push(x); size += x.length; }
+  function obj(n, dict, data) { offs[n] = size; put(n + " 0 obj\n" + dict); if (data) { put("\nstream\n"); put(data); put("\nendstream"); } put("\nendobj\n"); }
+  function tags(at) {
+    var t = {}, n = dv.getUint16(at, le);
+    for (var i = 0; i < n; i++) {
+      var p = at + 2 + i * 12, ty = dv.getUint16(p + 2, le), c = dv.getUint32(p + 4, le), sz = { 1: 1, 2: 1, 3: 2, 4: 4, 7: 1 }[ty], a = []; if (!sz) continue;
+      var q = sz * c > 4 ? dv.getUint32(p + 8, le) : p + 8;
+      for (var k = 0; k < c; k++) a.push(sz === 1 ? u8[q + k] : sz === 2 ? dv.getUint16(q + 2 * k, le) : dv.getUint32(q + 4 * k, le));
+      t[dv.getUint16(p, le)] = a;
+    }
+    t.next = dv.getUint32(at + 2 + n * 12, le); return t;
+  }
+  function flip(d) { var r = new Uint8Array(d.length); for (var i = 0; i < d.length; i++) { var b = d[i], v = 0; for (var k = 0; k < 8; k++) { v = v << 1 | b & 1; b >>= 1; } r[i] = v; } return r; }
+  function join(a, b) { var r = new Uint8Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; }
+
+  put("%PDF-1.4\n"); var id = 3, at = dv.getUint32(4, le), seen = {};
+  while (at && !seen[at]) {
+    seen[at] = 1; var t = tags(at); at = t.next;
+    var one = function (k, d) { return t[k] ? t[k][0] : d; };
+    if (one(254, 0) & 1) continue; // a small preview of another page
+    var W = one(256), H = one(257), cp = one(259, 1), ph = one(262, 0), bits = one(258, 1), spp = one(277, 1), pre = one(317, 1), tiled = !!t[322];
+    var w = tiled ? one(322) : W, h = tiled ? one(323) : Math.min(H, one(278, H)), pos = t[tiled ? 324 : 273], len = t[tiled ? 325 : 279], fax = cp >= 2 && cp <= 4;
+    if (!W || !H || !pos || !len || spp > 1 && one(284, 1) !== 1 || spp !== (ph === 2 || ph === 6 ? 3 : ph === 5 ? 4 : 1) || ph === 6 && cp !== 7 || bits > 8) throw new Error("TIFF kind");
+    var cs = ph === 2 || ph === 6 ? "/DeviceRGB" : ph === 5 ? "/DeviceCMYK" : "/DeviceGray", dec = "";
+    if (ph === 3) { var m = t[320], n3 = m.length / 3, hex = ""; for (var i = 0; i < n3; i++) for (var j = 0; j < 3; j++) hex += ("0" + (m[j * n3 + i] >> 8).toString(16)).slice(-2); cs = "[/Indexed /DeviceRGB " + (n3 - 1) + " <" + hex + ">]"; }
+    else if (fax ? ph === 1 : ph === 0) dec = " /Decode [1 0]";
+    var page = id++, cont = id++, draw = "", res = "", cols = Math.ceil(W / w);
+    pos.forEach(function (o, s) {
+      var hh = tiled ? h : Math.min(h, H - s * h), x = tiled ? s % cols * w : 0, y = (tiled ? Math.floor(s / cols) : s) * h, d = u8.subarray(o, o + len[s]), f; if (hh <= 0) return;
+      if (one(266, 1) === 2 && cp !== 7) d = flip(d);
+      var pp = " /DecodeParms << /Predictor " + pre + " /Colors " + spp + " /BitsPerComponent " + bits + " /Columns " + w + " >>";
+      if (fax) f = "/CCITTFaxDecode /DecodeParms << /K " + (cp === 4 ? -1 : cp === 3 && one(292, 0) & 1 ? 1 : 0) + (cp === 2 ? " /EncodedByteAlign true" : cp === 3 ? " /EndOfLine true" : "") + (cp === 4 ? "" : " /EndOfBlock false") + " /Columns " + w + " /Rows " + hh + " >>";
+      else if (cp === 1) f = "";
+      else if (cp === 5) f = "/LZWDecode" + pp;
+      else if (cp === 8 || cp === 32946) f = "/FlateDecode" + pp;
+      else if (cp === 32773) f = "/RunLengthDecode";
+      else if (cp === 7) { f = "/DCTDecode" + (ph === 2 ? " /DecodeParms << /ColorTransform 0 >>" : ""); if (t[347]) d = join(new Uint8Array(t[347].slice(0, -2)), d.subarray(2)); } // the tables are kept once for the page
+      else throw new Error("TIFF compression " + cp);
+      var im = id++; obj(im, "<< /Type /XObject /Subtype /Image /Width " + w + " /Height " + hh + " /BitsPerComponent " + bits + " /ColorSpace " + cs + dec + (f ? " /Filter " + f : "") + " /Length " + d.length + " >>", d);
+      res += "/I" + im + " " + im + " 0 R "; draw += "q " + w + " 0 0 " + hh + " " + x + " " + (H - y - hh) + " cm /I" + im + " Do Q\n";
+    });
+    obj(cont, "<< /Length " + draw.length + " >>", te.encode(draw));
+    obj(page, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + H + "] /Rotate " + ({ 3: 180, 6: 90, 8: 270 }[one(274, 1)] || 0) + " /Contents " + cont + " 0 R /Resources << /XObject << " + res + ">> >> >>");
+    kids.push(page + " 0 R");
+  }
+  if (!kids.length) throw new Error("TIFF empty");
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>"); obj(2, "<< /Type /Pages /Count " + kids.length + " /Kids [" + kids.join(" ") + "] >>");
+  var xr = size; put("xref\n0 " + id + "\n0000000000 65535 f \n"); for (var z = 1; z < id; z++) put(("000000000" + offs[z]).slice(-10) + " 00000 n \n");
+  put("trailer\n<< /Size " + id + " /Root 1 0 R >>\nstartxref\n" + xr + "\n%%EOF\n");
+  var all = new Uint8Array(size), p0 = 0; out.forEach(function (x) { all.set(x, p0); p0 += x.length; }); return all;
+}
 // Minimal ZIP writer (no compression), enough for .xlsx and .docx. Works in the browser and in Node.
 // files: [[name, string | Uint8Array], ...]  ->  Uint8Array
 function makeZip(files) {
@@ -838,6 +897,9 @@ if (typeof module !== "undefined") module.exports = OMR;
   function noKey(e) { var out = []; for (var v = 0; v < nVer(e); v++) if (!keyed(e, v)) out.push(LET[v]); return out; } // versions without any answers
   function noKeyMsg(e) { return nVer(e) === 1 ? "أدخل الإجابة النموذجية أولًا." : "أدخل الإجابة النموذجية أولًا لنموذج " + noKey(e).join(" و ") + "."; }
   function verOf(e, val) { return nVer(e) === 1 ? 0 : (val != null && val < nVer(e) ? val : null); } // version to grade with; null = not known
+  // Student IDs shorter than the 9 columns of the sheet: written from the left, the last columns stay empty.
+  function idLen(e) { var n = LAYOUTS[e.sheet].nid || 0; return Math.min(n, e.idn || n); }
+  function idShow(e, val) { for (var i = idLen(e); i < val.length; i++) if (val[i] != null) return val.length; return Math.min(val.length, idLen(e)); } // all columns when one too many is marked
   var store = { exams: [], cur: null };
   var det = null, finalAns = [], manual = [], idVal = [], verVal = [null], srcCanvas = null, eVer = 0;
   var $ = function (id) { return document.getElementById(id); };
@@ -888,7 +950,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     var ss = $("sheetSel"); ss.innerHTML = "";
     SHEETS.forEach(function (x) { var o = mk("option", "", x[2]); o.value = x[0]; if (x[0] === e.sheet) o.selected = true; ss.appendChild(o); });
     var nv = nVer(e), K; if (eVer >= nv) eVer = 0; K = keyOf(e, eVer);
-    $("verBox").hidden = !LAYOUTS[e.sheet].nver; $("nVer").value = nv; $("eVerL").hidden = nv === 1;
+    $("verBox").hidden = !LAYOUTS[e.sheet].nver; $("nVer").value = nv; $("eVerL").hidden = nv === 1; $("idNL").hidden = !LAYOUTS[e.sheet].nid; $("idN").value = idLen(e) || 9;
     $("eVer").innerHTML = ""; for (var v = 0; v < nv; v++) { var vo = mk("option", "", "نموذج " + LET[v] + " (" + keyed(e, v) + " من " + e.n + ")"); vo.value = v; if (v === eVer) vo.selected = true; $("eVer").appendChild(vo); }
     var g = $("keygrid"), per = perCol(e); g.innerHTML = ""; g.style.setProperty("--rows", per);
     for (var q = 0; q < e.n; q++) {
@@ -966,6 +1028,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     var e = cur(); e.sheet = this.value; e.n = maxN(e); save(); clearResult(); renderExam();
   });
   $("nVer").addEventListener("change", function () { cur().vers = +this.value; save(); clearResult(); renderExam(); });
+  $("idN").addEventListener("change", function () { cur().idn = +this.value; save(); clearResult(); renderExam(); });
   $("eVer").addEventListener("change", function () { eVer = +this.value; renderExam(); });
   $("applyQuick").addEventListener("click", function () {
     var e = cur(), p = parseQuick($("quick").value, maxN(e));
@@ -989,7 +1052,7 @@ if (typeof module !== "undefined") module.exports = OMR;
   function toCanvas(img) { // at most 2000 px on the long side
     var s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
     c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
-    var ctx = c.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingQuality = "high"; ctx.drawImage(img, 0, 0, c.width, c.height);
+    var ctx = c.getContext("2d", { willReadFrequently: true }); ctx.imageSmoothingQuality = "high"; ctx.drawImage(img.el || img, 0, 0, c.width, c.height);
     return c;
   }
   // Reads one sheet of type sel. "other" is set when the photo fits another sheet type clearly better.
@@ -1041,15 +1104,15 @@ if (typeof module !== "undefined") module.exports = OMR;
 
   function buildId() {
     var box = $("idrow"); box.innerHTML = ""; $("idBox").hidden = !idVal.length;
-    idVal.forEach(function (v, i) {
+    idVal.slice(0, idShow(cur(), idVal)).forEach(function (v, i) {
       var t = mk("input"); t.type = "text"; t.inputMode = "numeric"; t.autocomplete = "off"; t.maxLength = 1; t.dataset.i = i;
       t.value = v == null ? "" : v; t.setAttribute("aria-label", "رقم الطالب، الخانة " + (i + 1)); box.appendChild(t);
     });
     idState();
   }
   function idState() {
-    var miss = []; idVal.forEach(function (v, i) { $("idrow").children[i].className = v == null ? "need" : ""; if (v == null) miss.push(i + 1); });
-    $("idNote").textContent = miss.length ? "خانات غير واضحة من اليسار: " + miss.join("، ") + ". اكتبها من الورقة." : "اضغط على أي خانة لتعديلها.";
+    var miss = []; var N = idLen(cur()); idVal.forEach(function (v, i) { var x = $("idrow").children[i], bad = i < N ? v == null : v != null; if (x) x.className = bad ? "need" : ""; if (bad) miss.push(i + 1); });
+    $("idNote").textContent = miss.length ? "خانات محتاجة مراجعة من اليسار: " + miss.join("، ") + ". رقم الطالب " + N + " أرقام." : "اضغط على أي خانة لتعديلها.";
   }
   $("idrow").addEventListener("focusin", function (ev) { if (ev.target.select) ev.target.select(); });
   $("idrow").addEventListener("input", function (ev) {
@@ -1156,7 +1219,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (!hit) return;
     var c = hit.q - L.nq;
     if (c < 0) { if (hit.q < e.n) setAns(hit.q, hit.j); }
-    else if (c < (L.nid || 0)) { idVal[c] = idVal[c] === hit.j ? null : hit.j; $("idrow").children[c].value = idVal[c] == null ? "" : idVal[c]; idState(); drawOverlay(); }
+    else if (c < (L.nid || 0)) { idVal[c] = idVal[c] === hit.j ? null : hit.j; buildId(); drawOverlay(); }
     else if (hit.j < nVer(e) && nVer(e) > 1) { verVal[0] = hit.j; renderResult(); }
   });
   $("rlist").addEventListener("mouseover", function (ev) { var r = ev.target.closest(".krow"); if (r && det && +r.dataset.q !== hl) markQ(+r.dataset.q); });
@@ -1188,7 +1251,7 @@ if (typeof module !== "undefined") module.exports = OMR;
         return;
       }
       if (c >= 0) { // student ID column
-        if (idVal[c] == null) ring(ctx, b.x, b.y, b.rp * 1.05, col("--warn"), lw * 0.7);
+        if (idVal[c] == null) { if (c < idLen(e)) ring(ctx, b.x, b.y, b.rp * 1.05, col("--warn"), lw * 0.7); }
         else if (idVal[c] === b.j) ring(ctx, b.x, b.y, b.rp * 1.05, col("--accent"), lw * 1.3, col("--accent"));
         return;
       }
@@ -1302,7 +1365,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (!x || typeof x.id !== "string" || !LAYOUTS[x.sheet] || !Array.isArray(x.key)) throw bkBad("الملف فيه امتحان غير مفهوم.");
     var ans = function (a) { return Array.from({ length: MAXQ }, function (_, i) { return a && [0, 1, 2, 3].indexOf(a[i]) >= 0 ? a[i] : null; }); };
     var e = { id: x.id, name: String(x.name || ""), sheet: x.sheet, n: Math.max(1, Math.min(LAYOUTS[x.sheet].nq, x.n | 0 || LAYOUTS[x.sheet].nq)), key: ans(x.key) };
-    if (x.vers) e.vers = x.vers | 0;
+    if (x.vers) e.vers = x.vers | 0; if (x.idn >= 5 && x.idn <= 9) e.idn = x.idn | 0;
     if (Array.isArray(x.alt)) e.alt = x.alt.map(ans);
     return e;
   }
@@ -1360,12 +1423,12 @@ if (typeof module !== "undefined") module.exports = OMR;
   function bGraded(v) { return keyed(B.exam, v); }
   function bScore(it) { var s = 0, K = keyOf(B.exam, bVer(it)); for (var q = 0; q < B.exam.n; q++) if (K[q] != null && it.finalAns[q] === K[q]) s++; return s; }
   function bUnread(it) { return it.err && !it.approved; }
-  function bId(it) { return it.idVal.map(function (v) { return v == null ? "?" : v; }).join(""); }
-  function bIdFull(it) { return it.idVal.every(function (v) { return v != null; }); }
+  function bId(it) { return it.idVal.slice(0, idShow(cur(), it.idVal)).map(function (v) { return v == null ? "?" : v; }).join(""); }
+  function bIdFull(it) { var n = idLen(cur()); return it.idVal.every(function (v, i) { return i < n ? v != null : v == null; }); }
   function bIssues(it, dups) {
     if (bUnread(it)) return [it.err];
     var out = [], c = 0;
-    if (!bIdFull(it)) out.push("رقم الطالب ناقص");
+    if (!bIdFull(it)) out.push(idShow(cur(), it.idVal) > idLen(cur()) ? "رقم الطالب فيه خانة زيادة" : "رقم الطالب ناقص");
     else if (dups[bId(it)] > 1) out.push("رقم الطالب مكرر");
     if (bVer(it) == null) out.push("النموذج غير واضح");
     if (!it.approved) {
@@ -1396,7 +1459,7 @@ if (typeof module !== "undefined") module.exports = OMR;
       tr.appendChild(mk("td", "num n", String(i + 1)));
       tr.dataset.i = i; tr.appendChild(bIdCell(it, un, dups));
       tr.appendChild(mk("td", "num", un ? "" : v == null ? "؟" : bScore(it) + "/" + bGraded(v) + (multi ? " " + LET[v] : "")));
-      st.appendChild(mk("span", "chip " + (iss.length ? (un ? "bad" : "warn") : "good"), iss.length ? (un ? "مشكلة" : !bIdFull(it) ? "رقم ناقص" : dups[bId(it)] > 1 ? "رقم مكرر" : v == null ? "النموذج؟" : "مراجعة") : it.approved ? "✓ معتمدة" : "✓ سليمة")); tr.appendChild(st);
+      st.appendChild(mk("span", "chip " + (iss.length ? (un ? "bad" : "warn") : "good"), iss.length ? (un ? "مشكلة" : !bIdFull(it) ? (idShow(cur(), it.idVal) > idLen(cur()) ? "رقم زيادة" : "رقم ناقص") : dups[bId(it)] > 1 ? "رقم مكرر" : v == null ? "النموذج؟" : "مراجعة") : it.approved ? "✓ معتمدة" : "✓ سليمة")); tr.appendChild(st);
       tr.title = it.name + (iss.length ? "\n" + iss.join("، ") : "");
       body.appendChild(tr);
     });
@@ -1414,7 +1477,7 @@ if (typeof module !== "undefined") module.exports = OMR;
   function bIdCell(it, un, dups) {
     var td = mk("td", "num id"), bad = un || !bIdFull(it) || dups[bId(it)] > 1, now = B.edit === it, txt = it.idVal.some(function (v) { return v != null; }) ? bId(it) : "";
     if (B.busy || !bad && !now) { var go = mk("button", "", txt || "لم تُقرأ"); go.type = "button"; go.disabled = B.busy; go.title = "اضغط مرة تانية لتعديل الرقم"; if (it === B.open) go.setAttribute("aria-current", "true"); td.appendChild(go); return td; }
-    var x = mk("input", (bad ? "bad" : "") + (now ? " now" : "")); x.type = "text"; x.inputMode = "numeric"; x.autocomplete = "off"; x.maxLength = it.idVal.length; x.placeholder = "اكتب الرقم"; x.setAttribute("aria-label", "رقم الطالب، ورقة " + (B.items.indexOf(it) + 1));
+    var x = mk("input", (bad ? "bad" : "") + (now ? " now" : "")); x.type = "text"; x.inputMode = "numeric"; x.autocomplete = "off"; x.maxLength = idShow(cur(), it.idVal); x.placeholder = "اكتب الرقم"; x.setAttribute("aria-label", "رقم الطالب، ورقة " + (B.items.indexOf(it) + 1));
     x.value = now && B.editVal != null ? B.editVal : txt;
     x.addEventListener("focus", function () { if (B.edit !== it) { B.edit = it; B.editVal = B.sel = null; var q = x.value.indexOf("?"); setTimeout(function () { if (document.activeElement === x) { if (q >= 0) x.setSelectionRange(q, q + 1); else x.select(); } }, 0); } });
     x.addEventListener("input", function () { x.value = x.value.replace(/[٠-٩]/g, function (c) { return String(c.charCodeAt(0) - 0x660); }).replace(/[^0-9?]/g, ""); B.editVal = x.value; B.sel = [x.selectionStart, x.selectionEnd]; });
@@ -1428,11 +1491,11 @@ if (typeof module !== "undefined") module.exports = OMR;
     td.appendChild(x); return td;
   }
   function bIdDone(it, s) { // true when the number was accepted
-    var n = it.idVal.length, old = it.idVal.map(function (v) { return v == null ? "?" : v; }).join("");
+    var n = idLen(cur()), old = bId(it);
     if (s === "" ? /^\?+$/.test(old) : s === old) { B.edit = null; bRender(); return true; }
     if (s.length !== n) { B.edit = null; bRender(); bMsg("رقم الطالب لازم يكون " + n + " أرقام. كتبت " + s.length + "، فالرقم فضل زي ما كان.", "err"); return false; }
     B.edit = null; bMsg("");
-    for (var i = 0; i < n; i++) it.idVal[i] = s[i] === "?" ? null : +s[i];
+    for (var i = 0; i < it.idVal.length; i++) it.idVal[i] = i >= n || s[i] === "?" ? null : +s[i];
     if (B.open === it) { buildId(); renderResult(); } else { bSave(it); bRender(); }
     return true;
   }
@@ -1560,7 +1623,10 @@ if (typeof module !== "undefined") module.exports = OMR;
       bLoad(); if (!B.items.length && !B.busy) BSHEET = cur().sheet;
       bKeySum(); bRender(); bAuto();
     };
-    onFile = function (f) { if (f) clearResult(); of(f); };
+    onFile = function (f) {
+      if (f) clearResult(); if (!f || !bIsPdf(f)) { of(f); return; }
+      bPdf(f, async function (p, n, draw) { (await draw()).toBlob(function (b) { of(b); }, "image/png"); return false; }).catch(function (err) { console.error(err); showMsg("تعذر فتح الملف.", "err"); }); // the first page of a PDF or TIFF
+    };
   })();
 
   $("delExam").addEventListener("click", function () { if (delArmed && B.items.length) this.textContent = "هيتمسح ومعاه " + B.items.length + " ورقة. اضغط للتأكيد"; });
@@ -1588,7 +1654,8 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (!pdfReady) pdfReady = import(url("pdfjs-main")).then(function (L) { L.GlobalWorkerOptions.workerSrc = url("pdfjs-worker"); return L; });
     return pdfReady;
   }
-  function bIsPdf(f) { return f.type === "application/pdf" || /\.pdf$/i.test(f.name); }
+  function bIsPdf(f) { return f.type === "application/pdf" || /\.pdf$/i.test(f.name) || bIsTiff(f); } // files with pages
+  function bIsTiff(f) { return f.type === "image/tiff" || /\.tiff?$/i.test(f.name); }
   // A tap with the pen tool of a PDF program is stored as a line of no length with round ends. PDF programs show it as a dot,
   // but a browser canvas draws nothing for it, so such lines get a tiny length.
   function bDots(ctx) {
@@ -1600,12 +1667,14 @@ if (typeof module !== "undefined") module.exports = OMR;
   }
   // calls each(page number, number of pages, draw) for every page until it returns false; draw() gives the page as a canvas
   async function bPdf(f, each) {
-    var lib = await pdfLib(), task = lib.getDocument({ data: await f.arrayBuffer(), isEvalSupported: false }), doc = await task.promise;
+    var lib = await pdfLib(), tif = bIsTiff(f), data = await f.arrayBuffer(), task = lib.getDocument({ data: tif ? tiffToPdf(data) : data, isEvalSupported: false }), doc = await task.promise;
     async function draw(p) {
-      var page = await doc.getPage(p), v = page.getViewport({ scale: 1 }); v = page.getViewport({ scale: 2000 / Math.max(v.width, v.height) });
+      var page = await doc.getPage(p), v = page.getViewport({ scale: 1 }); if (!tif) v = page.getViewport({ scale: 2000 / Math.max(v.width, v.height) }); // a TIFF is drawn dot for dot, so its strips meet without a gap, and made smaller after that
       var c = document.createElement("canvas"); c.width = Math.round(v.width); c.height = Math.round(v.height);
       await page.render({ canvasContext: bDots(c.getContext("2d", { willReadFrequently: true })), viewport: v, intent: "print" }).promise; // "print" does not wait for screen frames, so reading goes on when the tab is in the background
-      page.cleanup(); ["moveTo", "lineTo", "bezierCurveTo"].forEach(function (k) { delete c.getContext("2d")[k]; }); return c;
+      page.cleanup(); ["moveTo", "lineTo", "bezierCurveTo"].forEach(function (k) { delete c.getContext("2d")[k]; });
+      if (!tif || Math.max(c.width, c.height) <= 2000) return c;
+      var small = toCanvas({ naturalWidth: c.width, naturalHeight: c.height, el: c }); c.width = c.height = 0; return small;
     }
     try { for (var p = 1; p <= doc.numPages; p++) if (await each(p, doc.numPages, draw.bind(null, p)) === false) break; }
     finally { await task.destroy(); }
@@ -1618,6 +1687,13 @@ if (typeof module !== "undefined") module.exports = OMR;
       img.onerror = function () { URL.revokeObjectURL(url); rej(new Error("open")); };
       img.src = url;
     });
+  }
+  // Exams left at the full 9 columns: when most papers leave the last columns empty, the IDs of this college are shorter.
+  function bIdAuto() {
+    var e = B.exam, nid = LAYOUTS[BSHEET].nid, count = {}, all = 0, best = 0; if (e.idn || !bValid()) return 0;
+    B.items.forEach(function (it) { if (it.err) return; var n = nid; while (n && it.idVal[n - 1] == null) n--; if (n) { all++; count[n] = (count[n] || 0) + 1; if (!best || count[n] > count[best]) best = n; } });
+    if (all < 3 || best >= nid || best < 5 || count[best] < all * 0.7) return 0;
+    e.idn = best; save(); $("idN").value = best; return best;
   }
   function bBlank(err) {
     var a = []; for (var q = 0; q < LAYOUTS[BSHEET].nq; q++) a.push({ status: "blank" });
@@ -1647,7 +1723,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (noKey(e).length) { bMsg(noKeyMsg(e), "err"); return; }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); // ask the browser not to clear the saved papers by itself
     clearResult(); BSHEET = e.sheet; B.busy = true; B.stop = false; bMsg(""); $("bFiles").disabled = true; $("bProg").hidden = false; bRender();
-    var before = B.items.length;
+    var before = B.items.length, idNew = 0;
     for (var i = 0; i < files.length && !B.stop; i++) {
       var f = files[i]; bProg(i, files.length, "جاري قراءة " + f.name); await bTick();
       try {
@@ -1662,11 +1738,12 @@ if (typeof module !== "undefined") module.exports = OMR;
       } catch (err) { console.error(err); bad.push(f.name + (err && err.name === "PasswordException" ? " (عليه كلمة سر)" : "")); }
       bRender();
     }
-    B.busy = false; $("bFiles").disabled = false; $("bProg").hidden = true; bLoad(); bRender();
+    B.busy = false; $("bFiles").disabled = false; $("bProg").hidden = true; bLoad(); idNew = bIdAuto(); bRender();
     var fresh = B.items.slice(before), dd = bDups(), first = fresh.filter(function (it) { return bIssues(it, dd).length; })[0] || fresh[0];
     if (first && bValid()) { if (WIDE.matches || fresh.length === 1) bOpen(first); else $("bOut").scrollIntoView({ block: "start" }); }
     if (fresh.length && !B.dbFail) toast("اتقرت واتحفظت " + (fresh.length === 1 ? "ورقة واحدة" : fresh.length + " ورقة"));
     if (bad.length) bMsg("ملفات أو صفحات لم تُفتح ولم تدخل القائمة: " + bad.join("، "), "err");
+    else if (idNew) bMsg("أغلب الورق رقم الطالب فيه " + idNew + " أرقام، فاعتبرت الخانات الباقية فاضية. لو ده غلط، غيّر «عدد أرقام رقم الطالب» من كارت الامتحان.");
     else if (B.stop) bMsg("تم الإيقاف. الورق المقروء حتى الآن في القائمة.");
   }
   $("bFiles").addEventListener("change", function () { var fs = Array.from(this.files); this.value = ""; if (fs.length) bRun(fs); });
@@ -1751,7 +1828,7 @@ if (typeof module !== "undefined") module.exports = OMR;
   var KP = null; // { exam, sheet, pages: [{ name, img, bs, ans, status, v }] }
   var kBar = mk("div", "row kbar"), kMsgBox = mk("div"); kMsgBox.setAttribute("role", "status");
   function kInput(text, cls, cam) {
-    var l = mk("label", "btn " + cls, text), i = mk("input"); i.type = "file"; i.accept = cam ? "image/*" : "image/*,application/pdf,.pdf"; i.id = cam ? "kCam" : "kFiles";
+    var l = mk("label", "btn " + cls, text), i = mk("input"); i.type = "file"; i.accept = cam ? "image/*" : "image/*,application/pdf,.pdf,.tif,.tiff"; i.id = cam ? "kCam" : "kFiles";
     if (cam) i.setAttribute("capture", "environment"); else i.multiple = true;
     i.addEventListener("change", function () { var f = Array.from(this.files); this.value = ""; if (f.length) kRun(f); });
     l.appendChild(i); kBar.appendChild(l); return i;
@@ -1886,9 +1963,12 @@ if (typeof module !== "undefined") module.exports = OMR;
 
   // ===== A short message at the top right for every change, shown only after it is really saved =====
   var nBox = mk("div", "toasts"); nBox.setAttribute("role", "status"); document.body.appendChild(nBox);
-  function toast(t, bad) {
+  function nPlace() {
     var r = bNav.getBoundingClientRect(), top = WIDE.matches && !bNav.hidden && r.bottom > 0 && r.top < 80; // below the bar of the open paper, so its buttons stay visible
     nBox.style.top = (top ? Math.round(r.bottom) + 10 : 12) + "px";
+  }
+  function toast(t, bad) {
+    nPlace(); [300, 900].forEach(function (ms) { setTimeout(nPlace, ms); }); // again when the paper that is opening is on the screen
     Array.from(nBox.children).forEach(function (x) { if (x.dataset.t === t.split(":")[0]) x.remove(); }); // a newer change of the same thing replaces the older message
     var d = mk("div", "toast" + (bad ? " bad" : ""), (bad ? "✕ " : "✓ ") + t); d.dataset.t = t.split(":")[0]; nBox.insertBefore(d, nBox.firstChild);
     while (nBox.children.length > 3) nBox.lastChild.remove();
@@ -1900,7 +1980,7 @@ if (typeof module !== "undefined") module.exports = OMR;
   var nLast = null;
   function nSnap() {
     var o = { ids: store.exams.map(function (e) { return e.id; }), by: {} };
-    store.exams.forEach(function (e) { o.by[e.id] = { name: e.name, sheet: e.sheet, n: e.n, nv: nVer(e), keys: [0, 1, 2, 3].map(function (v) { var k = v ? e.alt && e.alt[v - 1] || [] : e.key; return Array.from({ length: MAXQ }, function (_, i) { return k[i] == null ? null : k[i]; }); }) }; });
+    store.exams.forEach(function (e) { o.by[e.id] = { name: e.name, sheet: e.sheet, n: e.n, nv: nVer(e), idn: idLen(e), keys: [0, 1, 2, 3].map(function (v) { var k = v ? e.alt && e.alt[v - 1] || [] : e.key; return Array.from({ length: MAXQ }, function (_, i) { return k[i] == null ? null : k[i]; }); }) }; });
     return o;
   }
   function nExam(a, b) {
@@ -1911,6 +1991,7 @@ if (typeof module !== "undefined") module.exports = OMR;
     if (x.sheet !== y.sheet) out.push("نوع الورقة: " + sheetName(y.sheet));
     if (x.n !== y.n) out.push("عدد الأسئلة: " + y.n);
     if (x.nv !== y.nv) out.push("عدد النماذج: " + y.nv);
+    if (x.idn !== y.idn && x.sheet === y.sheet) out.push("رقم الطالب: " + y.idn + " أرقام");
     y.keys.forEach(function (k, v) {
       var ch = []; k.forEach(function (j, q) { if (j !== x.keys[v][q]) ch.push(q); }); if (!ch.length) return;
       out.push(ch.length === 1 ? "الإجابة النموذجية" + (many ? " " + LET[v] : "") + "، سؤال " + (ch[0] + 1) + ": " + (k[ch[0]] == null ? "من غير إجابة" : LET[k[ch[0]]])
